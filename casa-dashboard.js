@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.6";
+  const VERSION = "0.2.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -98,6 +98,7 @@
         ensureFonts();
         this._build();
         this._subscribeForecast();
+        this._subscribeSystem();
       }
       this._syncThemeEntity();
       if (this._embeds) for (const r of this._embeds.values()) if (r.el) r.el.hass = h;
@@ -111,14 +112,91 @@
     connectedCallback() {
       this._clock = setInterval(() => this._schedule(), 20000);
       if (this._hass && !this._unsubForecast) this._subscribeForecast();
+      if (this._hass) this._subscribeSystem();
+      this._schedule();
     }
 
     disconnectedCallback() {
       clearInterval(this._clock);
-      if (this._unsubForecast) {
-        Promise.resolve(this._unsubForecast).then((u) => typeof u === "function" && u());
-        this._unsubForecast = null;
+      clearInterval(this._repairsTimer);
+      this._kiosk(false);
+      for (const k of ["_unsubForecast", "_unsubNotif"]) {
+        if (this[k]) Promise.resolve(this[k]).then((u) => typeof u === "function" && u()).catch(() => {});
+        this[k] = null;
       }
+    }
+
+    /* ---------- ecrã inteiro: esconde a barra lateral e o topo do HA neste dashboard ---------- */
+
+    _kioskWanted() {
+      if (this._config.hide_ha_ui === false) return false;
+      if (!this._config.hide_ha_ui) return false;
+      const q = new URLSearchParams(location.search);
+      return !q.has("ha") && !q.has("edit");
+    }
+
+    _kiosk(on) {
+      const STYLE_ID = "casa-dashboard-kiosk";
+      const targets = [];
+      try {
+        const ms = document.querySelector("home-assistant").shadowRoot.querySelector("home-assistant-main").shadowRoot;
+        const drawer = ms.querySelector("ha-drawer");
+        if (drawer && drawer.shadowRoot) targets.push([drawer.shadowRoot,
+          ".sidebar-shell, aside, .mdc-drawer { display:none !important; } .app-content, .mdc-drawer-app-content { padding-left:0 !important; margin-left:0 !important; }"]);
+        const panel = drawer && drawer.querySelector("partial-panel-resolver > ha-panel-lovelace");
+        const root = panel && panel.shadowRoot && panel.shadowRoot.querySelector("hui-root");
+        if (root && root.shadowRoot) targets.push([root.shadowRoot,
+          ".header, .toolbar { display:none !important; } hui-view-container, #view { padding-top:0 !important; min-height:100vh !important; }"]);
+      } catch (_) {}
+      for (const [r, css] of targets) {
+        const old = r.getElementById ? r.getElementById(STYLE_ID) : r.querySelector("#" + STYLE_ID);
+        if (on && !old) {
+          const st = document.createElement("style");
+          st.id = STYLE_ID;
+          st.textContent = css;
+          r.appendChild(st);
+        } else if (!on && old) old.remove();
+      }
+      if (this._app) this._app.toggleAttribute("kiosk", on);
+    }
+
+    /* ---------- sistema: notificações, atualizações e reparações ---------- */
+
+    _subscribeSystem() {
+      const c = this._hass && this._hass.connection;
+      if (!c || this._unsubNotif) return;
+      this._notifs = this._notifs || {};
+      try {
+        this._unsubNotif = c.subscribeMessage(
+          (m) => {
+            if (m.type === "current") this._notifs = { ...m.notifications };
+            else if (m.type === "removed") for (const id of Object.keys(m.notifications)) delete this._notifs[id];
+            else Object.assign(this._notifs, m.notifications);
+            this._schedule();
+          },
+          { type: "persistent_notification/subscribe" }
+        );
+        Promise.resolve(this._unsubNotif).catch(() => (this._unsubNotif = null));
+      } catch (_) {
+        this._unsubNotif = null;
+      }
+      const repairs = () =>
+        this._hass.callWS({ type: "repairs/list_issues" })
+          .then((r) => {
+            this._repairs = (r.issues || []).filter((i) => !i.ignored).length;
+            this._schedule();
+          })
+          .catch(() => {});
+      if (this._hass.callWS) {
+        repairs();
+        clearInterval(this._repairsTimer);
+        this._repairsTimer = setInterval(repairs, 300000);
+      }
+    }
+
+    _navigate(path) {
+      history.pushState(null, "", path);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }
 
     /* ---------- tema ---------- */
@@ -274,6 +352,7 @@
     _render() {
       if (!this._hass || !this._app) return;
       this._app.setAttribute("theme", this._theme);
+      this._kiosk(this._kioskWanted() && this.isConnected);
       this._put("side", this._renderSide());
       this._put("top", this._renderTop());
       if (this._view === "home") this._renderHome();
@@ -333,10 +412,27 @@
           ${areas}
         </nav>
         <div class="side-foot">
+          ${this._renderSystem()}
           <div class="nav-title">Tema</div>
           <div class="themes">${themes}</div>
           <div class="ver">casa-dashboard ${VERSION}</div>
         </div>`;
+    }
+
+    _renderSystem() {
+      if (this._config.system === false) return "";
+      const updates = Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("update.") && s.state === "on").length;
+      const cfg = updates + (this._repairs || 0);
+      const notif = Object.keys(this._notifs || {}).length;
+      const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
+      const u = this._hass.user || {};
+      const me = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === u.id);
+      const userIco = me ? this._avatar(me, "xs") : icon("account-circle-outline", "nav-ico");
+      return `
+        <div class="nav-title">Sistema</div>
+        <button class="nav" data-action="notifications">${icon("bell-outline", "nav-ico")}<span class="nav-label">Notificações</span>${badge(notif)}</button>
+        ${u.is_admin ? `<button class="nav" data-action="goto" data-path="/config">${icon("cog-outline", "nav-ico")}<span class="nav-label">Configurações</span>${badge(cfg)}</button>` : ""}
+        <button class="nav" data-action="goto" data-path="/profile">${userIco}<span class="nav-label">${esc(u.name || "Perfil")}</span></button>`;
     }
 
     /* ---------- cabeçalho ---------- */
@@ -807,6 +903,12 @@
           el.classList.add("flash");
           setTimeout(() => el.classList.remove("flash"), 600);
           break;
+        case "goto":
+          this._navigate(el.dataset.path);
+          break;
+        case "notifications":
+          this.dispatchEvent(new CustomEvent("hass-show-notifications", { bubbles: true, composed: true }));
+          break;
         case "more-info":
           this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
           break;
@@ -845,7 +947,7 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 .app {
   --gap: 18px;
   position:relative; display:grid; grid-template-columns: 250px 1fr;
-  min-height: calc(100vh - var(--header-height, 56px));
+  min-height: calc(100vh - var(--casa-hh, var(--header-height, 56px)));
   background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--fs);
   overflow:clip; isolation:isolate;
 }
@@ -900,7 +1002,7 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
   display:flex; flex-direction:column; gap:14px; padding:22px 14px;
   background: var(--side); border-right:1px solid var(--side-border);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  max-height: calc(100vh - var(--header-height, 56px)); overflow-y:auto; position:sticky; top:var(--header-height, 56px);
+  max-height: calc(100vh - var(--casa-hh, var(--header-height, 56px))); overflow-y:auto; position:sticky; top:var(--casa-hh, var(--header-height, 56px));
 }
 .brand { display:flex; gap:12px; align-items:center; padding:0 8px 6px; }
 .brand-mark { width:40px; height:40px; border-radius:var(--radius-sm); display:grid; place-items:center; background:var(--accent); color:var(--accent-text); }
@@ -924,6 +1026,13 @@ nav { display:flex; flex-direction:column; gap:2px; flex:1; }
 .mini.on { color:var(--on); }
 .nav.active .mini.on { color:inherit; }
 .side-foot { display:flex; flex-direction:column; gap:6px; }
+.app[kiosk] { --casa-hh: 0px; }
+.side-foot .nav-title { padding-top:6px; }
+.side-foot .nav { padding:7px 10px; }
+.badge { min-width:20px; height:20px; padding:0 6px; border-radius:99px; background:var(--accent); color:var(--accent-text); font-size:.75em; font-weight:700; display:inline-grid; place-items:center; }
+.app[theme="pipboy"] .badge { border-radius:0; text-shadow:none; }
+.app[theme="vaulttec"] .badge { background:var(--y); color:var(--n); border:2px solid var(--n); }
+.avatar.xs { width:22px; height:22px; font-size:.6em; box-shadow:none; opacity:1; filter:none; }
 .themes { display:flex; gap:4px; padding:4px; border-radius:var(--radius-sm); background:var(--soft); }
 .theme-btn { flex:1; text-align:center; padding:7px 4px; border-radius:calc(var(--radius-sm) - 4px); font-size:.8em; white-space:nowrap; }
 .theme-btn.active { background:var(--accent); color:var(--accent-text); }
@@ -1185,7 +1294,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   nav { flex-direction:row; overflow-x:auto; flex-basis:100%; order:3; gap:6px; }
   .nav { width:auto; flex:none; }
   .nav-title, .nav.soon, .ver, .side-foot .nav-title, .nav-meta { display:none; }
-  .side-foot { margin-left:auto; }
+  .side-foot { margin-left:auto; flex-direction:row; align-items:center; }
+  .side-foot .nav .nav-label { display:none; }
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }

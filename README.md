@@ -62,6 +62,8 @@ tiles:
 | `weather` | Entidade `weather` para o cartão Tempo e a barra lateral. |
 | `theme` | Tema inicial: `moderno`, `pipboy` ou `vaulttec`. A escolha fica guardada no browser. |
 | `theme_entity` | Opcional: `input_select` para sincronizar o tema entre dispositivos (opções Moderno, Pip-Boy, Vault-Tec). |
+| `hide_ha_ui` | `true` esconde a barra lateral e o topo do HA neste dashboard (ecrã inteiro). Para os ver de novo, acrescentar `?ha` ao endereço. |
+| `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |
 | `area_order` | Ordem das áreas (lista de `area_id`). |
 | `areas` | Por área: `temperature`, `humidity`, `icon`. Sem isto, usa o primeiro sensor da área com essa classe. |
