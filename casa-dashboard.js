@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.4.1";
+  const VERSION = "0.4.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1009,6 +1009,39 @@
       return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
     }
 
+    _fetchLatency(t) {
+      // Histórico da latência (últimas horas) para o gráfico do cartão; atualiza a cada 5 minutos.
+      if (!t.latency || !this._hass.callWS) return;
+      if (this._latAt && Date.now() - this._latAt < 5 * 60000) return;
+      this._latAt = Date.now();
+      const hours = t.latency_hours || 6;
+      this._hass.callWS({ type: "history/history_during_period", start_time: new Date(Date.now() - hours * 3600e3).toISOString(),
+        entity_ids: [t.latency], minimal_response: true, no_attributes: true, significant_changes_only: false })
+        .then((r) => {
+          this._latHist = (r[t.latency] || []).map((x) => [x.lu * 1000, parseFloat(x.s)]).filter((x) => Number.isFinite(x[1]));
+          this._latHours = hours;
+          this._schedule();
+        })
+        .catch(() => {});
+    }
+
+    _spark(points, w = 300, h = 56) {
+      if (!points || points.length < 2) return "";
+      const now = Date.now();
+      const t0 = now - this._latHours * 3600e3;
+      const vals = points.map((p) => p[1]);
+      const max = Math.max(...vals, 1), min = 0;
+      const X = (ts) => ((Math.max(ts, t0) - t0) / (now - t0)) * w;
+      const Y = (v) => h - 4 - ((v - min) / (max - min)) * (h - 8);
+      const pts = points.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`);
+      pts.push(`${w},${Y(vals[vals.length - 1]).toFixed(1)}`);
+      const line = pts.join(" ");
+      return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+        <polygon points="0,${h} ${line} ${w},${h}" class="spark-fill"/>
+        <polyline points="${line}" class="spark-line"/>
+      </svg>`;
+    }
+
     _tileInternet(t) {
       const st = (k) => t[k] && this._st(t[k]);
       const up = st("status");
@@ -1020,8 +1053,10 @@
       const ul = st("upload");
       const sp = st("speed_ping");
       const upt = st("uptime");
+      this._fetchLatency(t);
       const testing = this._speedTesting && dl && dl.last_updated === this._speedTesting;
       if (this._speedTesting && !testing) this._speedTesting = null;
+
       let uptTxt = "";
       if (upt && !dead(upt)) {
         const sec = parseFloat(upt.state);
@@ -1029,23 +1064,48 @@
         uptTxt = d ? `${d} d ${h} h` : `${h} h ${Math.floor((sec % 3600) / 60)} min`;
       }
       const latV = lat && !dead(lat) ? parseFloat(lat.state) : null;
-      const quality = latV === null ? "" : latV < 30 ? "ótima" : latV < 80 ? "boa" : latV < 150 ? "lenta" : "muito lenta";
+      const lossV = loss && !dead(loss) ? parseFloat(loss.state) : 0;
+      const q = online === false ? ["bad", "Sem ligação"] : latV === null ? ["", "Sem medição"]
+        : latV < 30 && lossV === 0 ? ["good", "Ligação ótima"] : latV < 80 && lossV < 2 ? ["good", "Ligação boa"]
+        : latV < 150 ? ["warn", "Ligação lenta"] : ["bad", "Ligação muito lenta"];
+      const hist = this._latHist || [];
+      const hv = hist.map((x) => x[1]);
+      const range = hv.length ? `${num(Math.min(...hv))}–${num(Math.max(...hv))} ms nas últimas ${this._latHours} h` : "";
+
+      const maxD = t.plan_download || 1000, maxU = t.plan_upload || Math.max(100, maxD / 4);
+      const speed = (s, ic, label, max) => {
+        const v = s && !dead(s) ? parseFloat(s.state) : null;
+        return `<button class="speed-box" data-action="more-info" data-entity="${esc(s ? s.entity_id : "")}">
+          <span class="speed-lbl">${icon(ic, "mini")}${label}</span>
+          <span class="speed-val">${v === null ? "–" : num(v)}<small>Mbit/s</small></span>
+          <span class="bar thin"><i style="width:${v === null ? 0 : Math.min((v / max) * 100, 100)}%"></i></span>
+        </button>`;
+      };
+
       const wifi = (t.wifi || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => this._st(e.entity));
       const wifiRows = wifi.map((e) => {
         const s = this._st(e.entity);
         const on = s.state === "home";
         return `<span class="wifi-dev ${on ? "on" : ""}">${icon(on ? "wifi" : "wifi-off", "mini")}${esc(e.name || this._name(e.entity))}</span>`;
       }).join("");
+
       return `
-        ${this._head(t.title || "Internet", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Sem internet"}</span>`)}
-        <div class="stat"><span class="big">${latV === null ? "–" : num(latV)}<small>ms</small></span><span class="muted">latência${quality ? ` · ${quality}` : ""}${loss && !dead(loss) && parseFloat(loss.state) > 0 ? ` · ${num(loss.state)}% perdidos` : ""}</span></div>
-        ${dl || ul ? `<div class="speeds">
-          <div class="speed">${icon("download", "mini")}<b>${dl && !dead(dl) ? num(dl.state) : "–"}</b><span class="muted">Mbit/s</span></div>
-          <div class="speed">${icon("upload", "mini")}<b>${ul && !dead(ul) ? num(ul.state) : "–"}</b><span class="muted">Mbit/s</span></div>
-          <button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(t.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "A testar…" : "Testar agora"}</button>
+        ${this._head(t.title || "Internet", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
+        <div class="net-hero">
+          <span class="net-dot ${q[0]}"><i></i></span>
+          <div class="net-q"><b>${q[1]}</b><span class="muted small">${latV === null ? "" : `latência ${num(latV)} ms`}${lossV > 0 ? ` · ${num(lossV)}% perdidos` : ""}</span></div>
+          <div class="net-lat"><span class="big">${latV === null ? "–" : num(latV)}</span><small>ms</small></div>
         </div>
-        <div class="muted small">${dl && !dead(dl) ? `Velocidade medida ${this._ago(dl.last_updated)}` : "Velocidade ainda não medida"}${sp && !dead(sp) ? ` · ping ${num(sp.state)} ms` : ""}</div>` : ""}
-        <div class="facts">${uptTxt ? `<span>${icon("router-wireless", "mini")}Router ligado há ${uptTxt}</span>` : ""}</div>
+        ${hist.length > 1 ? `<button class="spark-box" data-action="more-info" data-entity="${esc(t.latency)}">${this._spark(hist)}<span class="muted small">${esc(range)}</span></button>` : ""}
+        ${dl || ul ? `
+        <div class="speed-row">
+          ${speed(dl, "download", "Download", maxD)}
+          ${speed(ul, "upload", "Upload", maxU)}
+        </div>
+        <div class="net-foot">
+          <span class="muted small">${dl && !dead(dl) ? `Medido ${this._ago(dl.last_updated)}` : "Ainda não medido"}${sp && !dead(sp) ? ` · ping ${num(sp.state)} ms` : ""}${uptTxt ? ` · router ligado há ${uptTxt}` : ""}</span>
+          <button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(t.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "A testar…" : "Testar agora"}</button>
+        </div>` : ""}
         ${wifiRows ? `<div class="wifi"><span class="muted small">No Wi-Fi de casa</span><div class="wifi-list">${wifiRows}</div></div>` : ""}`;
     }
 
@@ -1694,10 +1754,29 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* internet */
 .chip.bad { background:#e5484d; color:#fff; }
-.speeds { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
-.speed { display:flex; align-items:baseline; gap:5px; }
-.speed b { font-family:var(--font-head); font-size:1.5em; font-weight:600; }
-.speeds .act { margin-left:auto; }
+.net-hero { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; }
+.net-dot { position:relative; width:18px; height:18px; display:grid; place-items:center; }
+.net-dot i { width:10px; height:10px; border-radius:50%; background:var(--muted); position:relative; z-index:1; }
+.net-dot::after { content:""; position:absolute; inset:0; border-radius:50%; background:var(--muted); opacity:.35; animation: pulse 2s ease-out infinite; }
+.net-dot.good i, .net-dot.good::after { background:#4cc38a; }
+.net-dot.warn i, .net-dot.warn::after { background:#f5a524; }
+.net-dot.bad i, .net-dot.bad::after { background:#e5484d; }
+@keyframes pulse { 0% { transform:scale(.6); opacity:.5; } 100% { transform:scale(1.8); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .net-dot::after { animation:none; } }
+.net-q { display:flex; flex-direction:column; min-width:0; }
+.net-q b { font-family:var(--font-head); font-size:1.1em; }
+.net-lat { display:flex; align-items:baseline; gap:3px; }
+.net-lat small { color:var(--muted); }
+.spark-box { display:flex; flex-direction:column; gap:4px; width:100%; }
+.spark { width:100%; height:56px; display:block; }
+.spark-line { fill:none; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+.spark-fill { fill:var(--accent); opacity:.12; }
+.speed-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.speed-box { display:flex; flex-direction:column; gap:6px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); }
+.speed-lbl { font-size:.82em; color:var(--muted); display:flex; align-items:center; }
+.speed-val { font-family:var(--font-head); font-size:1.6em; font-weight:600; line-height:1; }
+.speed-val small { font-size:.45em; font-weight:500; color:var(--muted); margin-left:4px; }
+.net-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .act.sm { padding:6px 11px; font-size:.85em; }
 .act.busy ha-icon { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1706,9 +1785,15 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .wifi-list { display:flex; flex-wrap:wrap; gap:6px; }
 .wifi-dev { padding:5px 10px; border-radius:99px; background:var(--soft); font-size:.85em; opacity:.55; }
 .wifi-dev.on { opacity:1; box-shadow: inset 0 0 0 1px var(--on); }
-.app[theme="pipboy"] .wifi-dev, .app[theme="pipboy"] .chip.bad { border-radius:0; }
-.app[theme="vaulttec"] .wifi-dev { border:2px solid var(--n); }
+.app[theme="pipboy"] .wifi-dev, .app[theme="pipboy"] .chip.bad, .app[theme="pipboy"] .speed-box { border-radius:0; }
+.app[theme="pipboy"] .net-dot i, .app[theme="pipboy"] .net-dot::after { background:var(--accent) !important; border-radius:0; }
+.app[theme="pipboy"] .speed-box { border:1px solid var(--card-border); }
+.app[theme="vaulttec"] .wifi-dev, .app[theme="vaulttec"] .speed-box { border:2px solid var(--n); }
+.app[theme="vaulttec"] .speed-box { background:#ece4cc; border-radius:16px 4px 16px 4px; }
 .app[theme="vaulttec"] .wifi-dev.on { background:var(--y); box-shadow:none; }
+.app[theme="vaulttec"] .spark-line { stroke:var(--b); }
+.app[theme="vaulttec"] .spark-fill { fill:var(--b); }
+.app[theme="vaulttec"] .net-dot.good i, .app[theme="vaulttec"] .net-dot.good::after { background:var(--b); }
 /* família na barra lateral */
 .nav.fam { padding:5px 10px; }
 .fam-st { font-size:.75em; }
