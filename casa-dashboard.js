@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.3";
+  const VERSION = "0.1.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -421,10 +421,16 @@
 
     _renderHome() {
       const tiles = this._tilesConf();
-      const key = tiles.map((t, i) => (this._embedConf(t) ? `${i}:e:${this._theme}` : `${i}`)).join("|");
+      // Cartões embutidos identificados pela configuração: o mesmo cartão em dois temas é reaproveitado.
+      const ekeys = tiles.map((t, i) => {
+        const ec = this._embedConf(t);
+        return ec ? `${i}:${JSON.stringify(ec)}` : null;
+      });
+      const key = ekeys.map((k, i) => k || `${i}`).join("|");
       const content = this._el.content;
       if (this._homeKey !== key || !content.querySelector(":scope > .grid")) {
         this._homeKey = key;
+        this._pruneEmbeds(ekeys);
         this._parts.content = null;
         this._tileHtml = [];
         content.innerHTML = "";
@@ -443,7 +449,7 @@
       tiles.forEach((t, i) => {
         const w = this._tileEls[i];
         const ec = this._embedConf(t);
-        if (ec) return this._mountEmbed(w, t, ec, `${i}:${this._theme}`);
+        if (ec) return this._mountEmbed(w, t, ec, ekeys[i]);
         const body = this._tileBody(t);
         w.hidden = !body;
         if (body && this._tileHtml[i] !== body) {
@@ -451,6 +457,18 @@
           w.innerHTML = body;
         }
       });
+    }
+
+    _pruneEmbeds(ekeys) {
+      // Remove cartões embutidos que já não são usados (fecha as ligações de vídeo deles).
+      if (!this._embeds) return;
+      const live = new Set(ekeys.filter(Boolean));
+      for (const k of [...this._embeds.keys()]) {
+        if (live.has(k.slice(0, k.lastIndexOf(":")))) continue;
+        const r = this._embeds.get(k);
+        if (r.el) r.el.remove();
+        this._embeds.delete(k);
+      }
     }
 
     _mountEmbed(w, t, cfgs, key) {
