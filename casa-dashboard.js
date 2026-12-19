@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -448,11 +448,26 @@
           ${areas}
         </nav>
         <div class="side-foot">
+          ${this._renderSideFamily()}
           ${this._renderSystem()}
           <div class="nav-title">Tema</div>
           <div class="themes">${themes}</div>
           <div class="ver">casa-dashboard ${VERSION}</div>
         </div>`;
+    }
+
+    _renderSideFamily() {
+      if (this._config.side_family === false) return "";
+      const ppl = this._persons();
+      if (!ppl.length) return "";
+      const rows = ppl.map((id) => {
+        const s = this._st(id);
+        const where = s.state === "home" ? "Em casa" : s.state === "not_home" ? "Fora" : s.state === "unknown" ? "Sem dados" : s.state;
+        return `<button class="nav fam" data-action="more-info" data-entity="${esc(id)}">${this._avatar(id, "xs")}
+          <span class="nav-label">${esc(this._name(id).split(/\s+/)[0])}</span>
+          <span class="nav-meta fam-st ${s.state === "home" ? "home" : ""}">${esc(where)}</span></button>`;
+      }).join("");
+      return `<div class="nav-title">Família</div>${rows}`;
     }
 
     _renderSystem() {
@@ -669,6 +684,7 @@
         tomadas: this._tileTomadas,
         favoritos: this._tileFavoritos,
         impressora_painel: this._tilePrinterPanel,
+        internet: this._tileInternet,
         area_luzes: this._tileAreaLuzes,
         area_dispositivos: this._tileAreaDispositivos,
         area_sensores: this._tileAreaSensores,
@@ -937,6 +953,56 @@
         </button>`;
       };
       return `${this._head("Sensores", "gauge")}<div class="rows">${ids.map(row).join("")}</div>`;
+    }
+
+    /* ---------- internet e Wi-Fi ---------- */
+
+    _ago(iso) {
+      const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+      if (m < 1) return "agora";
+      if (m < 60) return `há ${m} min`;
+      const h = Math.round(m / 60);
+      return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+    }
+
+    _tileInternet(t) {
+      const st = (k) => t[k] && this._st(t[k]);
+      const up = st("status");
+      const wan = st("wan");
+      const online = up ? up.state === "on" : wan ? wan.state === "on" : null;
+      const lat = st("latency");
+      const loss = st("loss");
+      const dl = st("download");
+      const ul = st("upload");
+      const sp = st("speed_ping");
+      const upt = st("uptime");
+      const testing = this._speedTesting && dl && dl.last_updated === this._speedTesting;
+      if (this._speedTesting && !testing) this._speedTesting = null;
+      let uptTxt = "";
+      if (upt && !dead(upt)) {
+        const sec = parseFloat(upt.state);
+        const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600);
+        uptTxt = d ? `${d} d ${h} h` : `${h} h ${Math.floor((sec % 3600) / 60)} min`;
+      }
+      const latV = lat && !dead(lat) ? parseFloat(lat.state) : null;
+      const quality = latV === null ? "" : latV < 30 ? "ótima" : latV < 80 ? "boa" : latV < 150 ? "lenta" : "muito lenta";
+      const wifi = (t.wifi || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => this._st(e.entity));
+      const wifiRows = wifi.map((e) => {
+        const s = this._st(e.entity);
+        const on = s.state === "home";
+        return `<span class="wifi-dev ${on ? "on" : ""}">${icon(on ? "wifi" : "wifi-off", "mini")}${esc(e.name || this._name(e.entity))}</span>`;
+      }).join("");
+      return `
+        ${this._head(t.title || "Internet", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Sem internet"}</span>`)}
+        <div class="stat"><span class="big">${latV === null ? "–" : num(latV)}<small>ms</small></span><span class="muted">latência${quality ? ` · ${quality}` : ""}${loss && !dead(loss) && parseFloat(loss.state) > 0 ? ` · ${num(loss.state)}% perdidos` : ""}</span></div>
+        ${dl || ul ? `<div class="speeds">
+          <div class="speed">${icon("download", "mini")}<b>${dl && !dead(dl) ? num(dl.state) : "–"}</b><span class="muted">Mbit/s</span></div>
+          <div class="speed">${icon("upload", "mini")}<b>${ul && !dead(ul) ? num(ul.state) : "–"}</b><span class="muted">Mbit/s</span></div>
+          <button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(t.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "A testar…" : "Testar agora"}</button>
+        </div>
+        <div class="muted small">${dl && !dead(dl) ? `Velocidade medida ${this._ago(dl.last_updated)}` : "Velocidade ainda não medida"}${sp && !dead(sp) ? ` · ping ${num(sp.state)} ms` : ""}</div>` : ""}
+        <div class="facts">${uptTxt ? `<span>${icon("router-wireless", "mini")}Router ligado há ${uptTxt}</span>` : ""}</div>
+        ${wifiRows ? `<div class="wifi"><span class="muted small">No Wi-Fi de casa</span><div class="wifi-list">${wifiRows}</div></div>` : ""}`;
     }
 
     /* ---------- painel da impressora (Bambu Lab) ---------- */
@@ -1309,6 +1375,14 @@
           this._tl().limit += 300;
           this._render();
           break;
+        case "speedtest": {
+          const s = this._st(id);
+          if (!s) break;
+          this._speedTesting = s.last_updated;
+          this._hass.callService("homeassistant", "update_entity", { entity_id: id });
+          this._render();
+          break;
+        }
         case "goto":
           this._navigate(el.dataset.path);
           break;
@@ -1574,6 +1648,29 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .tl-day { color:var(--b); font-family:"Righteous", sans-serif; }
 @container (max-width: 557px) { .tl-frow { grid-template-columns: 1fr; } .tl-row { grid-template-columns: 44px 26px 1fr; } }
 
+/* internet */
+.chip.bad { background:#e5484d; color:#fff; }
+.speeds { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+.speed { display:flex; align-items:baseline; gap:5px; }
+.speed b { font-family:var(--font-head); font-size:1.5em; font-weight:600; }
+.speeds .act { margin-left:auto; }
+.act.sm { padding:6px 11px; font-size:.85em; }
+.act.busy ha-icon { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.small { font-size:.82em; }
+.wifi { display:flex; flex-direction:column; gap:6px; }
+.wifi-list { display:flex; flex-wrap:wrap; gap:6px; }
+.wifi-dev { padding:5px 10px; border-radius:99px; background:var(--soft); font-size:.85em; opacity:.55; }
+.wifi-dev.on { opacity:1; box-shadow: inset 0 0 0 1px var(--on); }
+.app[theme="pipboy"] .wifi-dev, .app[theme="pipboy"] .chip.bad { border-radius:0; }
+.app[theme="vaulttec"] .wifi-dev { border:2px solid var(--n); }
+.app[theme="vaulttec"] .wifi-dev.on { background:var(--y); box-shadow:none; }
+/* família na barra lateral */
+.nav.fam { padding:5px 10px; }
+.fam-st { font-size:.75em; }
+.fam-st.home { color:var(--on); opacity:1; }
+.app[theme="vaulttec"] .fam-st.home { color:var(--y); }
+
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
 .weather-now .facts { justify-content:flex-end; }
@@ -1764,7 +1861,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .nav { width:auto; flex:none; }
   .nav-title, .nav.soon, .ver, .side-foot .nav-title, .nav-meta { display:none; }
   .side-foot { margin-left:auto; flex-direction:row; align-items:center; }
-  .side-foot .nav .nav-label { display:none; }
+  .side-foot .nav .nav-label, .side-foot .fam-st { display:none; }
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }

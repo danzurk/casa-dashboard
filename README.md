@@ -63,6 +63,7 @@ tiles:
 | `theme` | Tema inicial: `moderno`, `pipboy` ou `vaulttec`. A escolha fica guardada no browser. |
 | `theme_entity` | Opcional: `input_select` para sincronizar o tema entre dispositivos (opções Moderno, Pip-Boy, Vault-Tec). |
 | `hide_ha_ui` | `true` esconde a barra lateral e o topo do HA neste dashboard (ecrã inteiro). Para os ver de novo, acrescentar `?ha` ao endereço. |
+| `side_family` | `false` esconde a secção Família (pessoas em casa ou fora) da barra lateral. |
 | `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |
 | `area_order` | Ordem das áreas (lista de `area_id`). |
@@ -73,7 +74,7 @@ tiles:
 | `names` | Nomes a mostrar por `entity_id`. |
 | `tiles` | Cartões da página Início (ver abaixo). Cada um aceita `span` (1 a 3) e `title`. |
 
-Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA), `impressora_painel` (painel completo Bambu Lab: imagem da peça, progresso, temperaturas, bobinas do AMS; opções `prefix`, `light`, `power`, `power_sensor`).
+Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA), `internet` (`status`, `latency`, `loss`, `wan`, `uptime`, `download`, `upload`, `speed_ping`, `wifi`: estado, latência, velocidade com botão para testar, tempo de ligação do router e aparelhos no Wi-Fi), `impressora_painel` (painel completo Bambu Lab: imagem da peça, progresso, temperaturas, bobinas do AMS; opções `prefix`, `light`, `power`, `power_sensor`).
 
 **Timeline:** histórico do HA (logbook) com filtros por período, tipo (luzes, pessoas, segurança, impressora, tomadas, clima, média, automações) e divisão; atualiza em direto.
 
