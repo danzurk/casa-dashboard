@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.4.3";
+  const VERSION = "0.4.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1028,9 +1028,9 @@
     _spark(points, w = 300, h = 56) {
       if (!points || points.length < 2) return "";
       const now = Date.now();
-      const t0 = now - this._latHours * 3600e3;
+      const t0 = Math.max(now - this._latHours * 3600e3, points[0][0]);
       const vals = points.map((p) => p[1]);
-      const max = Math.max(...vals, 1), min = 0;
+      const max = Math.max(...vals, 20) * 1.15, min = 0;
       const X = (ts) => ((Math.max(ts, t0) - t0) / (now - t0)) * w;
       const Y = (v) => h - 4 - ((v - min) / (max - min)) * (h - 8);
       const pts = points.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`);
@@ -1070,15 +1070,16 @@
         : latV < 150 ? ["warn", "Ligação lenta"] : ["bad", "Ligação muito lenta"];
       const hist = this._latHist || [];
       const hv = hist.map((x) => x[1]);
-      const range = hv.length ? `${num(Math.min(...hv))}–${num(Math.max(...hv))} ms nas últimas ${this._latHours} h` : "";
+      const span = hist.length ? Math.min(this._latHours, Math.max(1, Math.round((Date.now() - hist[0][0]) / 3600e3))) : 0;
+      const range = hv.length ? `${num(Math.min(...hv))}–${num(Math.max(...hv))} ms ${span < this._latHours ? `desde há ${span} h` : `nas últimas ${span} h`}` : "";
 
-      const maxD = t.plan_download || 1000, maxU = t.plan_upload || Math.max(100, maxD / 4);
+      const maxD = t.plan_download || 0, maxU = t.plan_upload || 0;
       const speed = (s, ic, label, max) => {
         const v = s && !dead(s) ? parseFloat(s.state) : null;
         return `<button class="speed-box" data-action="more-info" data-entity="${esc(s ? s.entity_id : "")}">
           <span class="speed-lbl">${icon(ic, "mini")}${label}</span>
           <span class="speed-val">${v === null ? "–" : num(v)}<small>Mbit/s</small></span>
-          <span class="bar thin"><i style="width:${v === null ? 0 : Math.min((v / max) * 100, 100)}%"></i></span>
+          ${max ? `<span class="bar thin"><i style="width:${v === null ? 0 : Math.min((v / max) * 100, 100)}%"></i></span>` : ""}
         </button>`;
       };
 
