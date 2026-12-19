@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.5.3";
+  const VERSION = "0.5.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1042,7 +1042,7 @@
       if (!ids.length) return null;
       const order = (id) => {
         const i = this._sensorInfo(id);
-        return (i.ams ? 10 : 0) + ({ temperature: 0, humidity: 1, power: 2, energy: 3 }[i.dc] || 5);
+        return (i.ams ? 10 : 0) + ({ temperature: 0, humidity: 1, power: 2, energy: 3 }[i.dc] ?? 5);
       };
       const row = (id) => {
         const s = this._st(id);
