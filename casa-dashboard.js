@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.1";
+  const VERSION = "0.7.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -628,6 +628,11 @@
       const tc = t.theme_card && t.theme_card[this._theme];
       if (tc) return [tc];
       if (t.type === "card") return t.card ? [t.card] : null;
+      if (t.type === "robo" && t.card) {
+        // Cartão próprio do aspirador (ex.: vacuum-card) só quando há ligação; sem ligação fica o cartão simples.
+        const v = t.vacuum && this._st(t.vacuum);
+        return v && !dead(v) ? [t.card] : null;
+      }
       if (t.type === "cameras") {
         const ents = (t.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e));
         return ents.map((e) => ({
