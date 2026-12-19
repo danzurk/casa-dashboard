@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.5.1";
+  const VERSION = "0.5.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -747,6 +747,7 @@
         en_perfil: this._tileEnPerfil,
         en_partilha: this._tileEnPartilha,
         en_aparelho: this._tileEnAparelho,
+        en_mensal: this._tileEnMensal,
         area_luzes: this._tileAreaLuzes,
         area_dispositivos: this._tileAreaDispositivos,
         area_sensores: this._tileAreaSensores,
@@ -1144,6 +1145,7 @@
         { type: "en_perfil", span: 2 },
         { type: "en_partilha", span: 1 },
         ...c.devices.map((d) => ({ type: "en_aparelho", dev: d.i })),
+        { type: "en_mensal", span: 3 },
       ];
     }
 
@@ -1163,8 +1165,11 @@
         statistic_ids: eIds, period: "day", types: ["change"], units: { energy: "kWh" } });
       const hrs = pIds.length ? this._hass.callWS({ type: "recorder/statistics_during_period",
         start_time: new Date(Date.now() - 14 * 864e5).toISOString(), statistic_ids: pIds, period: "hour", types: ["mean"] }) : Promise.resolve({});
-      Promise.all([days, hrs]).then(([d, h]) => {
-        this._enData = { days: d || {}, hours: h || {} };
+      const months = this._hass.callWS({ type: "recorder/statistics_during_period",
+        start_time: new Date(now.getFullYear(), now.getMonth() - 11, 1).toISOString(),
+        statistic_ids: eIds, period: "month", types: ["change"], units: { energy: "kWh" } });
+      Promise.all([days, hrs, months]).then(([d, h, mo]) => {
+        this._enData = { days: d || {}, hours: h || {}, months: mo || {} };
         this._schedule();
       }).catch(() => { this._enAt = 0; });
     }
@@ -1349,6 +1354,54 @@
         </div>`;
       }).join("");
       return `${this._head("Quem gasta mais", "chart-donut", `<span class="muted small">este mês</span>`)}<div class="shares">${rows}</div>`;
+    }
+
+    _tileEnMensal() {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const data = this._enData;
+      const now = new Date();
+      const curKey = this._dayKey(now).slice(0, 7);
+      const byMonth = {};
+      c.devices.forEach((d) => {
+        for (const r of (data && data.months && data.months[d.energy]) || []) {
+          const k = this._dayKey(r.start).slice(0, 7);
+          if (Number.isFinite(r.change)) (byMonth[k] = byMonth[k] || c.devices.map(() => 0))[d.i] += Math.max(r.change, 0);
+        }
+      });
+      byMonth[curKey] = m.month.slice(); // mês atual: o mesmo cálculo do resumo (inclui hoje em tempo real)
+      // Primeiro mês com dados até ao mês atual (máx. 12).
+      const keys = [];
+      for (let n = 11; n >= 0; n--) {
+        const k = this._dayKey(new Date(now.getFullYear(), now.getMonth() - n, 1)).slice(0, 7);
+        if (keys.length || byMonth[k]) keys.push(k);
+      }
+      if (!keys.length) return `${this._head("Consumo por mês", "calendar-month-outline")}<p class="muted">${m.loaded ? "Sem dados." : "A carregar…"}</p>`;
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+      const totals = keys.map((k) => (byMonth[k] ? sum(byMonth[k]) : 0));
+      const full = keys.slice(0, -1).filter((k, i) => totals[i] > 0 && i > 0); // ignora o 1.º mês (pode estar incompleto) e o atual
+      const avg = full.length ? sum(full.map((k) => sum(byMonth[k]))) / full.length : null;
+      const ticks = this._ticks(Math.max(...totals, m.projection || 0, avg || 0, 1));
+      const top = ticks[ticks.length - 1];
+      const label = (k, long) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("pt-PT", long ? { month: "long", year: "numeric" } : { month: "short" }).replace(".", "");
+      const bars = keys.map((k, n) => {
+        const v = byMonth[k];
+        const cur = k === curKey;
+        const segs = v ? v.map((x, i) => (x > 0 ? `<i class="seg s${i % 4}" style="flex-basis:${(x / top) * 100}%"></i>` : "")).reverse().join("") : "";
+        const ghost = cur && m.projection > totals[n] ? `<i class="ghost" style="height:${(m.projection / top) * 100}%"></i>` : "";
+        const partial = n === 0 && keys.length > 1 ? " (dados incompletos)" : cur ? " (até agora)" : "";
+        const tip = `${label(k, true)}${partial}\n${v ? c.devices.map((d) => `${d.name}: ${this._kwh(v[d.i], 1)} kWh`).join("\n") + `\nTotal: ${this._kwh(totals[n], 1)} kWh${c.price ? ` · ${num(totals[n] * c.price, 2)} ${c.currency}` : ""}` : "sem dados"}${cur && m.projection ? `\nPrevisão: ${this._kwh(m.projection, 0)} kWh` : ""}`;
+        const hPct = (Math.max(totals[n], cur && m.projection ? m.projection : 0) / top) * 100;
+        return `<div class="col ${cur ? "today" : ""}" style="--h:${hPct}%" data-tip="${esc(tip)}">${ghost}<div class="stack">${segs}</div><span class="xl">${esc(label(k))}</span><span class="vl">${this._kwh(totals[n], 0)}</span></div>`;
+      }).join("");
+      const grid = ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${this._kwh(t, 0)}</span></div>`).join("");
+      const avgLine = avg ? `<div class="avg" style="bottom:${(avg / top) * 100}%"><span>média ${this._kwh(avg, 0)} kWh</span></div>` : "";
+      return `
+        ${this._head("Consumo por mês", "calendar-month-outline", `<span class="muted small">kWh${m.projection ? " · tracejado = previsão do mês" : ""}</span>`)}
+        ${this._enLegend(c)}
+        <div class="chart"><div class="plot months">${grid}${avgLine}<div class="cols">${bars}</div></div></div>
+        ${keys.length < 4 ? `<div class="muted small">O histórico começou em ${esc(label(keys[0], true))}; o gráfico enche-se mês a mês.</div>` : ""}`;
     }
 
     _tileEnAparelho(t) {
@@ -2087,9 +2140,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .fam-st.home { color:var(--y); }
 
 /* energia */
-.app { --c0:#338ced; --c1:#e76624; --c2:#00a888; --c3:#d28e05; }
+.app[theme="moderno"] { --c0:#f5a524; --c1:#338ced; --c2:#00a888; --c3:#e24d8b; }
 .app[theme="pipboy"] { --c0:#3bff6b; --c1:#1f9a43; --c2:#9dffb4; --c3:#0f5f28; }
-.app[theme="vaulttec"] { --c0:#1f4f96; --c1:#f47230; --c2:#00b894; --c3:#f2a600; }
+.app[theme="vaulttec"] { --c0:#1f4f96; --c1:#f5c518; --c2:#00b894; --c3:#f47230; }
 .s0 { --c:var(--c0); } .s1 { --c:var(--c1); } .s2 { --c:var(--c2); } .s3 { --c:var(--c3); }
 .app[theme="pipboy"] .seg.s1, .app[theme="pipboy"] .swatch.s1, .app[theme="pipboy"] .bar i.s1 { background-image:repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.45) 3px 5px); }
 .tip { position:absolute; left:0; top:0; z-index:20; pointer-events:none; white-space:pre; font-size:.8em; line-height:1.45; padding:8px 10px; border-radius:10px; background:var(--tip-bg, #171b2e); color:var(--text); border:1px solid var(--card-border); box-shadow:0 8px 24px rgba(0,0,0,.35); }
@@ -2124,7 +2177,12 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .stack .seg:first-child { border-radius:4px 4px 0 0; }
 .col.today .seg { opacity:.65; }
 .xl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:4px; font-size:.68em; color:var(--muted); white-space:nowrap; }
-.t-en_diario .chart, .t-en_perfil .chart { padding-bottom:18px; }
+.t-en_diario .chart, .t-en_perfil .chart, .t-en_mensal .chart { padding-bottom:18px; }
+.plot.months { height:200px; }
+.plot.months .cols { gap:14px; padding:0 6px; }
+.plot.months .col { max-width:90px; margin:0 auto; width:100%; }
+.vl { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--h, 0) + 4px); font-size:.72em; color:var(--text); white-space:nowrap; font-weight:600; }
+.ghost { position:absolute; left:0; right:0; bottom:0; border:2px dashed var(--muted); border-bottom:none; border-radius:4px 4px 0 0; pointer-events:none; }
 .shares { display:flex; flex-direction:column; gap:14px; }
 .share { display:flex; flex-direction:column; gap:5px; }
 .share-h { display:flex; justify-content:space-between; align-items:center; }
@@ -2138,7 +2196,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .kpi { background:#ece4cc; border:2px solid var(--n); border-radius:16px 4px 16px 4px; }
 .app[theme="vaulttec"] .gl { border-color:rgba(14,35,71,.25); }
 .app[theme="vaulttec"] .avg span { background:#f4ecd2; }
-.app[theme="vaulttec"] .seg { box-shadow: inset 0 0 0 1.5px var(--n); }
+.app[theme="vaulttec"] .seg, .app[theme="vaulttec"] .swatch, .app[theme="vaulttec"] .share .bar i { box-shadow: inset 0 0 0 1.5px var(--n); }
+.app[theme="vaulttec"] .ghost { border-color:var(--n); }
 
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
