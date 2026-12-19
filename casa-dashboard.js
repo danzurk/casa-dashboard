@@ -100,6 +100,7 @@
         this._subscribeForecast();
       }
       this._syncThemeEntity();
+      if (this._embeds) for (const r of this._embeds.values()) if (r.el) r.el.hass = h;
       this._schedule();
     }
 
@@ -275,7 +276,11 @@
       this._app.setAttribute("theme", this._theme);
       this._put("side", this._renderSide());
       this._put("top", this._renderTop());
-      this._put("content", this._view === "home" ? this._renderHome() : this._renderArea(this._view));
+      if (this._view === "home") this._renderHome();
+      else {
+        this._homeKey = null;
+        this._put("content", this._renderArea(this._view));
+      }
     }
 
     _put(part, html) {
@@ -386,12 +391,110 @@
       return t;
     }
 
-    _renderHome() {
-      const tiles = this._config.tiles && this._config.tiles.length ? this._config.tiles : this._defaultTiles();
-      return `<div class="grid">${tiles.map((t) => this._tile(t)).join("")}</div>`;
+    /*
+     * A página Início é feita de cartões persistentes: cada um só é redesenhado quando o seu
+     * HTML muda, e os cartões do HA embutidos (câmaras, Cielo) nunca são recriados, para o
+     * vídeo em direto não reiniciar a cada atualização de estado.
+     */
+    _tilesConf() {
+      return this._config.tiles && this._config.tiles.length ? this._config.tiles : this._defaultTiles();
     }
 
-    _tile(t) {
+    _embedConf(t) {
+      const tc = t.theme_card && t.theme_card[this._theme];
+      if (tc) return tc;
+      if (t.type === "card") return t.card || null;
+      if (t.type === "cameras") {
+        const ents = (t.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e));
+        return {
+          type: "grid",
+          square: false,
+          columns: Math.max(1, Math.min(t.columns || ents.length, 3)),
+          cards: ents.map((e) => ({
+            type: "picture-entity",
+            entity: e.entity,
+            name: e.name,
+            camera_view: e.live === false ? "auto" : "live",
+            show_state: false,
+            show_name: e.name !== false,
+          })),
+        };
+      }
+      return null;
+    }
+
+    _renderHome() {
+      const tiles = this._tilesConf();
+      const key = tiles.map((t, i) => (this._embedConf(t) ? `${i}:e:${this._theme}` : `${i}`)).join("|");
+      const content = this._el.content;
+      if (this._homeKey !== key || !content.querySelector(":scope > .grid")) {
+        this._homeKey = key;
+        this._parts.content = null;
+        this._tileHtml = [];
+        content.innerHTML = "";
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        this._tileEls = tiles.map((t) => {
+          const w = document.createElement("div");
+          const span = Math.min(Math.max(parseInt(t.span || 1, 10), 1), 3);
+          w.className = `tile t-${t.type}`;
+          w.style.setProperty("--span", span);
+          grid.appendChild(w);
+          return w;
+        });
+        content.appendChild(grid);
+      }
+      tiles.forEach((t, i) => {
+        const w = this._tileEls[i];
+        const ec = this._embedConf(t);
+        if (ec) return this._mountEmbed(w, t, ec, `${i}:${this._theme}`);
+        const body = this._tileBody(t);
+        w.hidden = !body;
+        if (body && this._tileHtml[i] !== body) {
+          this._tileHtml[i] = body;
+          w.innerHTML = body;
+        }
+      });
+    }
+
+    _mountEmbed(w, t, cfg, key) {
+      this._embeds = this._embeds || new Map();
+      const host = w.querySelector(":scope > .embed");
+      let rec = this._embeds.get(key);
+      if (host && rec && (!rec.el || host.contains(rec.el))) return;
+      const ico = t.icon ? t.icon.replace(/^mdi:/, "") : t.type === "cameras" ? "cctv" : "card-outline";
+      w.classList.toggle("bare", !t.title && t.type !== "cameras");
+      w.innerHTML = `${t.title || t.type === "cameras" ? this._head(t.title || "Câmaras", ico) : ""}
+        <div class="embed ${t.type === "cameras" ? "cams" : ""}"></div>`;
+      const box = w.querySelector(".embed");
+      if (rec) {
+        rec.box = box;
+        if (rec.el) box.appendChild(rec.el);
+        return;
+      }
+      rec = { el: null, box };
+      this._embeds.set(key, rec);
+      if (!window.loadCardHelpers) {
+        box.innerHTML = `<p class="muted">Este cartão do Home Assistant só aparece dentro do HA.</p>`;
+        return;
+      }
+      window.loadCardHelpers().then((helpers) => {
+        const make = () => {
+          const el = helpers.createCardElement(cfg);
+          el.hass = this._hass;
+          el.addEventListener("ll-rebuild", (ev) => {
+            ev.stopPropagation();
+            const n = make();
+            el.replaceWith(n);
+          });
+          rec.el = el;
+          return el;
+        };
+        rec.box.appendChild(make());
+      });
+    }
+
+    _tileBody(t) {
       const fn = {
         tempo: this._tileTempo,
         clima: this._tileClima,
@@ -401,11 +504,8 @@
         tomadas: this._tileTomadas,
         favoritos: this._tileFavoritos,
       }[t.type];
-      if (!fn) return `<div class="tile"><h3>${esc(t.type)}</h3><p class="muted">Tipo de cartão desconhecido.</p></div>`;
-      const body = fn.call(this, t);
-      if (!body) return "";
-      const span = Math.min(Math.max(parseInt(t.span || 1, 10), 1), 3);
-      return `<div class="tile t-${esc(t.type)}" style="--span:${span}">${body}</div>`;
+      if (!fn) return `<h3>${esc(t.type)}</h3><p class="muted">Tipo de cartão desconhecido.</p>`;
+      return fn.call(this, t) || "";
     }
 
     _head(title, ico, right = "") {
@@ -846,6 +946,18 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .facts span { display:inline-flex; align-items:center; gap:4px; }
 .facts ha-icon { --mdc-icon-size:16px; }
 
+.tile[hidden] { display:none; }
+.tile.bare { padding:0; overflow:hidden; }
+/* cartões do HA embutidos */
+.embed {
+  --ha-card-background: transparent; --card-background-color: transparent; --ha-card-border-width: 0;
+  --ha-card-box-shadow: none; --ha-card-border-radius: var(--radius-sm);
+  --primary-text-color: var(--text); --secondary-text-color: var(--muted); --grid-card-gap: 10px;
+  min-width:0;
+}
+.embed.cams { border-radius:var(--radius-sm); overflow:hidden; }
+.app[theme="pipboy"] .embed.cams { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3) brightness(.9); }
+.app[theme="vaulttec"] .embed.cams { border:2px solid var(--n); }
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
 .weather-now .facts { justify-content:flex-end; }

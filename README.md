@@ -32,6 +32,15 @@ areas:
 tiles:
   - type: tempo
     span: 2
+    theme_card:          # no tema Moderno, usa outro cartão no lugar deste
+      moderno:
+        type: custom:cielo-weather-card
+        entity: weather.casa
+  - type: cameras
+    span: 3
+    entities:
+      - entity: camera.entrada
+        name: Entrada
   - type: clima
   - type: luzes
   - type: familia
@@ -60,7 +69,9 @@ tiles:
 | `names` | Nomes a mostrar por `entity_id`. |
 | `tiles` | Cartões da página Início (ver abaixo). Cada um aceita `span` (1 a 3) e `title`. |
 
-Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga).
+Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA).
+
+Qualquer cartão aceita `theme_card`: um cartão do HA a usar no lugar dele num tema específico (`moderno`, `pipboy` ou `vaulttec`). Os cartões do HA embutidos não são recriados a cada atualização, por isso o vídeo das câmaras não reinicia.
 
 ## Roteiro
 
