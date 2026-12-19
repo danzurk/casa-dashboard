@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.4.2";
+  const VERSION = "0.4.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1093,8 +1093,8 @@
         ${this._head(t.title || "Internet", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
         <div class="net-hero">
           <span class="net-dot ${q[0]}"><i></i></span>
-          <div class="net-q"><b>${q[1]}</b><span class="muted small">${latV === null ? "" : `latência ${num(latV)} ms`}${lossV > 0 ? ` · ${num(lossV)}% perdidos` : ""}</span></div>
-          <div class="net-lat"><span class="big">${latV === null ? "–" : num(latV)}</span><small>ms</small></div>
+          <div class="net-q"><b>${q[1]}</b><span class="muted small">${latV === null ? "" : lossV > 0 ? `${num(lossV)}% dos pacotes perdidos` : "sem pacotes perdidos"}</span></div>
+          <div class="net-lat"><span class="big">${latV === null ? "–" : num(latV)}</span><small>ms<br>latência</small></div>
         </div>
         ${hist.length > 1 ? `<button class="spark-box" data-action="more-info" data-entity="${esc(t.latency)}">${this._spark(hist)}<span class="muted small">${esc(range)}</span></button>` : ""}
         ${dl || ul ? `
@@ -1766,7 +1766,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .net-q { display:flex; flex-direction:column; min-width:0; }
 .net-q b { font-family:var(--font-head); font-size:1.1em; }
 .net-lat { display:flex; align-items:baseline; gap:3px; }
-.net-lat small { color:var(--muted); }
+.net-lat small { color:var(--muted); font-size:.75em; line-height:1.1; }
 .spark-box { display:flex; flex-direction:column; gap:4px; width:100%; }
 .spark { width:100%; height:56px; display:block; }
 .spark-line { fill:none; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
