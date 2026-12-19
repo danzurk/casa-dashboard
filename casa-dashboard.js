@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.9";
+  const VERSION = "0.7.10";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2339,6 +2339,8 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
   --c1:#f5c518; --c2:#f5c518; --c3:#f5c518; --c4:#7fa9dc; --c5:#1f4f96; --c6:#1f4f96; --c7:#7fa9dc;
 }
 
+/* camada de efeitos: fora da grelha em todos os temas, senão ocupa uma linha e estica as outras */
+.fx { position:absolute; inset:0; pointer-events:none; }
 .app[theme="pipboy"] * { text-shadow: var(--glow); }
 .app[theme="pipboy"] .fx {
   pointer-events:none; position:absolute; inset:0; z-index:5;
@@ -2901,7 +2903,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* ---- telemóvel ---- */
 @media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: 1fr; align-content:start; }
   .side { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; align-items:center; padding:12px; border-right:0; border-bottom:1px solid var(--side-border); }
   .brand { padding:0; }
   .brand-text .side-weather { display:none; }
