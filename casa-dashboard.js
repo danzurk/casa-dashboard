@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.2";
+  const VERSION = "0.1.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -433,7 +433,7 @@
         this._tileEls = tiles.map((t) => {
           const w = document.createElement("div");
           const span = Math.min(Math.max(parseInt(t.span || 1, 10), 1), 3);
-          w.className = `tile t-${t.type}`;
+          w.className = `tile t-${t.type} s${span}`;
           w.style.setProperty("--span", span);
           grid.appendChild(w);
           return w;
@@ -754,11 +754,11 @@
 
       const parts = [];
       if (lights.length || groups.length)
-        parts.push(`<div class="tile" style="--span:3">${this._head("Luzes", "lightbulb-group-outline",
+        parts.push(`<div class="tile s3" style="--span:3">${this._head("Luzes", "lightbulb-group-outline",
           groups.map((g) => `<span class="gsw">${esc(this._name(g))} ${this._switch(g)}</span>`).join(""))}
           <div class="lgrid">${lights.map(lightTile).join("")}</div></div>`);
       if (devices.length)
-        parts.push(`<div class="tile" style="--span:2">${this._head("Dispositivos", "devices")}<div class="rows">${devices.map(devRow).join("")}</div></div>`);
+        parts.push(`<div class="tile s2" style="--span:2">${this._head("Dispositivos", "devices")}<div class="rows">${devices.map(devRow).join("")}</div></div>`);
       if (sensors.length)
         parts.push(`<div class="tile">${this._head("Sensores", "gauge")}<div class="rows">${sensors.map(senRow).join("")}</div></div>`);
       if (!parts.length) parts.push(`<div class="tile"><p class="muted">Nada para mostrar nesta divisão.</p></div>`);
@@ -923,7 +923,7 @@ h1 { margin:0; font-family:var(--font-head); font-weight:600; font-size:1.9em; l
 .clock { font-family:var(--font-head); font-size:1.9em; font-variant-numeric:tabular-nums; }
 .people { display:flex; }
 .people .avatar { margin-left:-8px; border:2px solid transparent; }
-.content { padding:14px 30px 40px; overflow-y:auto; }
+.content { padding:14px 30px 40px; overflow-y:auto; container-type:inline-size; }
 
 .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap:var(--gap); grid-auto-flow:dense; }
 .tile {
@@ -1153,6 +1153,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .avatar { background:var(--lb); color:var(--n); }
 .app[theme="vaulttec"] .avatar.home { box-shadow:0 0 0 2px var(--y); }
 .app[theme="vaulttec"] .mini.on { color:#c79a00; }
+
+/* cartões largos encolhem quando não há colunas que cheguem */
+@container (max-width: 845px) { .tile.s3 { grid-column: span 2; } }
+@container (max-width: 557px) { .tile.s2, .tile.s3 { grid-column: span 1; } }
 
 /* ---- telemóvel ---- */
 @media (max-width: 820px) {
