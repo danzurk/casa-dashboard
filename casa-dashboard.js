@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.4";
+  const VERSION = "0.7.5";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2389,7 +2389,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .slot { position:relative; min-width:0; }
 .cams .slot { border-radius:var(--radius-sm); overflow:hidden; }
 .app[theme="vaulttec"] .cams .slot { border:2px solid var(--n); }
-.t-robo .embed .slot { border-radius:var(--radius-sm); background:var(--soft); overflow:hidden; }
+.t-robo .embed .slot { border-radius:var(--radius-sm); overflow:hidden; }
 /* Pip-Boy: câmeras com aspeto de monitor CRT verde */
 .app[theme="pipboy"] .cams .slot { border:1px solid #00ee00; border-radius:8px; background:rgba(0,47,0,.95); box-shadow:0 0 15px rgba(0,238,0,.3); }
 .app[theme="pipboy"] .cams .slot > * {
