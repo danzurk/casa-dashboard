@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.5";
+  const VERSION = "0.1.6";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -900,7 +900,7 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
   display:flex; flex-direction:column; gap:14px; padding:22px 14px;
   background: var(--side); border-right:1px solid var(--side-border);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  max-height: calc(100vh - var(--header-height, 56px)); overflow-y:auto; position:sticky; top:0;
+  max-height: calc(100vh - var(--header-height, 56px)); overflow-y:auto; position:sticky; top:var(--header-height, 56px);
 }
 .brand { display:flex; gap:12px; align-items:center; padding:0 8px 6px; }
 .brand-mark { width:40px; height:40px; border-radius:var(--radius-sm); display:grid; place-items:center; background:var(--accent); color:var(--accent-text); }
