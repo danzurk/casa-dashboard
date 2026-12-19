@@ -1,0 +1,70 @@
+# Casa Dashboard
+
+Cartão para Home Assistant que ocupa uma vista inteira (modo painel): barra lateral por divisões, cartões configuráveis e três temas visuais que se trocam com um clique.
+
+- **Moderno:** escuro, vidro fosco, destaque âmbar.
+- **Pip-Boy:** terminal verde de fósforo com linhas de varrimento.
+- **Vault-Tec:** azul e amarelo, estilo retro anos 50.
+
+Os temas são só inspiração estética; o projeto não usa logótipos nem arte oficial.
+
+JavaScript simples num único ficheiro, sem dependências nem compilação.
+
+## Instalação (HACS)
+
+1. HACS, menu de três pontos, **Repositórios personalizados**.
+2. URL deste repositório, categoria **Dashboard**.
+3. Instalar **Casa Dashboard** e recarregar o browser.
+
+## Configuração
+
+Criar uma vista em modo **Painel (1 cartão)** com:
+
+```yaml
+type: custom:casa-dashboard
+title: Casa
+weather: weather.casa
+hide_areas: [garagem]
+areas:
+  sala:
+    temperature: sensor.sala_temperatura
+    humidity: sensor.sala_humidade
+tiles:
+  - type: tempo
+    span: 2
+  - type: clima
+  - type: luzes
+  - type: familia
+  - type: impressora
+    prefix: sensor.minha_impressora_
+  - type: tomadas
+    entities:
+      - entity: switch.tomada_pc
+        power: sensor.tomada_pc_potencia
+        name: Computador
+  - type: favoritos
+    span: 2
+    entities: [scene.cinema, script.boa_noite, fan.purificador]
+```
+
+| Opção | Descrição |
+|---|---|
+| `title` | Nome na barra lateral. |
+| `weather` | Entidade `weather` para o cartão Tempo e a barra lateral. |
+| `theme` | Tema inicial: `moderno`, `pipboy` ou `vaulttec`. A escolha fica guardada no browser. |
+| `theme_entity` | Opcional: `input_select` para sincronizar o tema entre dispositivos (opções Moderno, Pip-Boy, Vault-Tec). |
+| `hide_areas` | Áreas a esconder da barra lateral. |
+| `area_order` | Ordem das áreas (lista de `area_id`). |
+| `areas` | Por área: `temperature`, `humidity`, `icon`. Sem isto, usa o primeiro sensor da área com essa classe. |
+| `persons` | Lista de `person`; por omissão, todas. |
+| `names` | Nomes a mostrar por `entity_id`. |
+| `tiles` | Cartões da página Início (ver abaixo). Cada um aceita `span` (1 a 3) e `title`. |
+
+Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga).
+
+## Roteiro
+
+- [x] Fase 1: estrutura, temas, barra lateral, Início.
+- [ ] Fase 2: timeline com filtros.
+- [ ] Fase 3: popup de luzes por divisão.
+- [ ] Fase 4: páginas de divisão completas.
