@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.6";
+  const VERSION = "0.7.7";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -779,6 +779,7 @@
         impressora_painel: this._tilePrinterPanel,
         internet: this._tileInternet,
         robo: this._tileRobo,
+        purificador: this._tilePurificador,
         en_vazio: this._tileEnVazio,
         en_resumo: this._tileEnResumo,
         en_diario: this._tileEnDiario,
@@ -1118,6 +1119,46 @@
     }
 
     /* ---------- aspirador robô ---------- */
+
+    _tilePurificador(t) {
+      // Purificador de ar: ligar, modo, nível favorito, PM2.5 e filtro.
+      const name = t.name || "Purificador";
+      const fan = t.fan && this._st(t.fan);
+      const pw = t.power ? this._st(t.power) : fan;
+      if (!pw || dead(pw)) {
+        return `${this._head(name, "air-purifier", `<span class="chip bad">Sem ligação</span>`)}
+          <div class="muted">O Home Assistant não está a receber dados do purificador.</div>`;
+      }
+      const on = pw.state === "on";
+      const pm = t.pm25 && this._st(t.pm25);
+      const pmv = pm && !dead(pm) ? parseFloat(pm.state) : null;
+      const q = pmv == null ? null : pmv <= 12 ? ["Ar bom", "ok"] : pmv <= 35 ? ["Ar razoável", "mid"] : pmv <= 55 ? ["Ar mau", "bad"] : ["Ar muito mau", "bad"];
+      const mode = fan && fan.attributes.preset_mode;
+      const MODES = [["Auto", "Auto", "fan-auto"], ["Sleep", "Noite", "weather-night"], ["Favorite", "Favorito", "heart-outline"]];
+      const modeBtn = ([v, label, ico]) => `<button class="act sm ${on && mode === v ? "sel" : ""}" data-action="call" data-service="fan.set_preset_mode" data-entity="${esc(t.fan)}" data-data='${JSON.stringify({ preset_mode: v })}'>${icon(ico, "mini")}${label}</button>`;
+      const lv = t.level && this._st(t.level);
+      const lvv = lv && !dead(lv) ? parseFloat(lv.state) : null;
+      const lmin = lv ? +lv.attributes.min || 0 : 0, lmax = lv ? +lv.attributes.max || 14 : 14;
+      const step = (d) => `<button class="act sm" data-action="call" data-service="number.set_value" data-entity="${esc(t.level)}" data-data='${JSON.stringify({ value: Math.max(lmin, Math.min(lmax, (lvv || 0) + d)) })}'>${icon(d < 0 ? "minus" : "plus", "mini")}</button>`;
+      const fl = t.filter && this._st(t.filter);
+      const flv = fl && !dead(fl) ? parseFloat(fl.state) : null;
+      const tog = (eid, label, ico) => {
+        const e = eid && this._st(eid);
+        if (!e || dead(e)) return "";
+        return `<button class="act sm ${e.state === "on" ? "sel" : ""}" data-action="call" data-service="${eid.split(".")[0]}.toggle" data-entity="${esc(eid)}">${icon(ico, "mini")}${label}</button>`;
+      };
+      const powerSvc = t.power ? "switch.toggle" : "fan.toggle";
+      return `
+        ${this._head(name, "air-purifier", `<span class="chip ${on ? "on" : ""}">${on ? "Ligado" : "Desligado"}</span>`)}
+        <div class="pur-top">
+          <div class="stat"><span class="big sm">${pmv == null ? "–" : num(pmv, 0)}<small>µg/m³</small></span><span class="muted">PM2.5${q ? ` · <b class="q-${q[1]}">${q[0]}</b>` : ""}</span></div>
+          <button class="act pur-pw ${on ? "sel" : ""}" data-action="call" data-service="${powerSvc}" data-entity="${esc(t.power || t.fan)}">${icon("power", "mini")}${on ? "Desligar" : "Ligar"}</button>
+        </div>
+        ${fan ? `<div class="robo-btns">${MODES.map(modeBtn).join("")}</div>` : ""}
+        ${lvv != null && mode === "Favorite" ? `<div class="pur-lv"><span class="muted small">Nível favorito</span>${step(-1)}<b>${num(lvv, 0)}</b><span class="muted small">/ ${lmax}</span>${step(1)}</div>` : ""}
+        ${flv != null ? `<div class="muted small">${icon(flv <= 5 ? "air-filter" : "air-filter", "mini")}Filtro: ${num(flv, 0)}%${flv <= 5 ? ` · <b class="q-bad">trocar o filtro</b>` : ""}</div><span class="bar"><i style="width:${Math.min(flv, 100)}%"></i></span>` : ""}
+        <div class="robo-btns">${tog(t.lock, "Bloqueio", "lock-outline")}${tog(t.light, "Luz do ecrã", "lightbulb-outline")}${tog(t.alarm, "Som", "volume-high")}</div>`;
+    }
 
     _tileRobo(t) {
       const name = t.name || "Aspirador";
@@ -2184,7 +2225,9 @@
           break;
         case "call": {
           const [dom, svc] = (el.dataset.service || "").split(".");
-          if (dom && svc) this._hass.callService(dom, svc, id ? { entity_id: id } : {});
+          let extra = {};
+          try { extra = el.dataset.data ? JSON.parse(el.dataset.data) : {}; } catch (e) { extra = {}; }
+          if (dom && svc) this._hass.callService(dom, svc, { ...(id ? { entity_id: id } : {}), ...extra });
           break;
         }
         case "speedtest": {
@@ -2584,6 +2627,13 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* aspirador */
 .robo-btns { display:flex; gap:8px; flex-wrap:wrap; }
+.act.sel { box-shadow: inset 0 0 0 1.5px var(--accent); color:var(--accent); }
+.act.sel:hover { color:var(--accent-text); }
+.pur-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.pur-pw { align-self:center; }
+.pur-lv { display:flex; align-items:center; gap:8px; }
+.q-ok { color:#30a46c; } .q-mid { color:#f5a524; } .q-bad { color:#e5484d; }
+.app[theme="pipboy"] .q-ok, .app[theme="pipboy"] .q-mid { color:var(--text); }
 .robo-off { display:flex; align-items:center; gap:12px; }
 .robo-off > ha-icon { --mdc-icon-size:34px; color:var(--muted); }
 .robo-off.warn > ha-icon { color:#e5484d; }

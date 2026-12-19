@@ -67,6 +67,7 @@ tiles:
 | `notifications` | `false` tira o botão Notificações da secção Sistema. |
 | `card_style` (num cartão com `card`, `theme_card` ou `robo`) | CSS aplicado dentro do cartão embutido, para tamanhos que ele não deixa configurar. |
 | `areas.<id>.order` | Ordem dos blocos da página da divisão: `tiles`, `sensores`, `luzes`, `dispositivos` (por omissão nesta ordem). `sensors_span` define a largura do bloco de sensores (1 a 3). |
+| `purificador` (tipo de cartão) | Purificador de ar: `fan`, `power`, `pm25`, `level`, `filter`, `lock`, `light`, `alarm`. |
 | `side_family` | `false` esconde a secção Família (pessoas em casa ou fora) da barra lateral. |
 | `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |
