@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.5.0";
+  const VERSION = "0.5.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1285,7 +1285,8 @@
       const raw = max / 3;
       const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
       const step = [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= raw) || raw;
-      return [step, step * 2, step * 3];
+      const n = Math.max(1, Math.ceil(max / step - 1e-9));
+      return Array.from({ length: n }, (_, i) => step * (i + 1));
     }
 
     _tileEnDiario() {
@@ -1294,7 +1295,7 @@
       const c = m.c;
       const totals = m.series.map((s) => (s.vals ? s.vals.reduce((a, b) => a + b, 0) : 0));
       const ticks = this._ticks(Math.max(...totals, m.avg || 0, 0.1));
-      const top = ticks[2];
+      const top = ticks[ticks.length - 1];
       const fmt = (d) => d.toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
       const bars = m.series.map((s, n) => {
         const tot = totals[n];
@@ -1318,7 +1319,7 @@
       const totals = m.profile.map((h) => h.reduce((a, b) => a + b, 0));
       if (!totals.some((x) => x > 0)) return `${this._head("Perfil por hora", "clock-outline")}<p class="muted">${m.loaded ? "Sem dados de potência." : "A carregar…"}</p>`;
       const ticks = this._ticks(Math.max(...totals));
-      const top = ticks[2];
+      const top = ticks[ticks.length - 1];
       const peak = totals.indexOf(Math.max(...totals));
       const low = totals.indexOf(Math.min(...totals));
       const cur = new Date().getHours();
