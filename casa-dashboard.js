@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.4.4";
+  const VERSION = "0.5.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -106,6 +106,8 @@
       this._forecast = null;
       this._armed = false;
       this._root.addEventListener("click", (e) => this._onClick(e));
+      this._root.addEventListener("pointerover", (e) => this._tip(e));
+      this._root.addEventListener("pointerleave", () => this._tip(null), true);
     }
 
     setConfig(config) {
@@ -395,7 +397,8 @@
       } else {
         this._timelineSub(false);
         this._parts.content = null;
-        this._renderTiles(this._view === "home" ? this._tilesConf() : this._areaTiles(this._view.slice(5)), this._view);
+        const v = this._view;
+        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : this._areaTiles(v.slice(5)), v);
       }
     }
 
@@ -447,6 +450,8 @@
           ${item("timeline", "timeline-clock-outline", "Timeline")}
           <div class="nav-title">Divisões</div>
           ${areas}
+          ${this._enConf().devices.length ? `<div class="nav-title">Dados</div>
+          ${item("dados:energia", "lightning-bolt-outline", "Energia", this._enNowMeta())}` : ""}
         </nav>
         <div class="side-foot">
           ${this._renderSideFamily()}
@@ -455,6 +460,11 @@
           <div class="themes">${themes}</div>
           <div class="ver">casa-dashboard ${VERSION}</div>
         </div>`;
+    }
+
+    _enNowMeta() {
+      const ws = this._enConf().devices.map((d) => d.power && this._st(d.power)).filter((s) => s && !dead(s));
+      return ws.length ? `<span class="nav-meta">${num(ws.reduce((a, s) => a + (parseFloat(s.state) || 0), 0), 0)} W</span>` : "";
     }
 
     _personWhere(id, short = false) {
@@ -560,6 +570,7 @@
       let title;
       if (this._view === "home") title = `${hi}${user ? ", " + esc(user) : ""}`;
       else if (this._view === "timeline") title = "Timeline";
+      else if (this._view === "dados:energia") title = "Energia";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
         title = esc(a ? a.name : "Divisão");
@@ -730,6 +741,12 @@
         favoritos: this._tileFavoritos,
         impressora_painel: this._tilePrinterPanel,
         internet: this._tileInternet,
+        en_vazio: this._tileEnVazio,
+        en_resumo: this._tileEnResumo,
+        en_diario: this._tileEnDiario,
+        en_perfil: this._tileEnPerfil,
+        en_partilha: this._tileEnPartilha,
+        en_aparelho: this._tileEnAparelho,
         area_luzes: this._tileAreaLuzes,
         area_dispositivos: this._tileAreaDispositivos,
         area_sensores: this._tileAreaSensores,
@@ -1110,6 +1127,255 @@
         ${wifiRows ? `<div class="wifi"><span class="muted small">No Wi-Fi de casa</span><div class="wifi-list">${wifiRows}</div></div>` : ""}`;
     }
 
+    /* ---------- dados: energia ---------- */
+
+    _enConf() {
+      const e = this._config.energy || {};
+      const devs = (e.devices || []).map((d, i) => ({ ...d, i, name: d.name || (d.energy && this._name(d.energy)) || `Aparelho ${i + 1}` }));
+      return { price: e.price ? parseFloat(e.price) : null, currency: e.currency || "€", devices: devs };
+    }
+
+    _enTiles() {
+      const c = this._enConf();
+      if (!c.devices.length) return [{ type: "en_vazio", span: 3 }];
+      return [
+        { type: "en_resumo", span: 3 },
+        { type: "en_diario", span: 3 },
+        { type: "en_perfil", span: 2 },
+        { type: "en_partilha", span: 1 },
+        ...c.devices.map((d) => ({ type: "en_aparelho", dev: d.i })),
+      ];
+    }
+
+    _enLoad() {
+      // Estatísticas de longo prazo do HA: kWh por dia (sensores de energia) e média de W por hora (sensores de potência).
+      if (!this._hass.callWS) return;
+      if (this._enAt && Date.now() - this._enAt < 10 * 60000) return;
+      this._enAt = Date.now();
+      const c = this._enConf();
+      const now = new Date();
+      const d0 = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const d30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+      const start = d0 < d30 ? d0 : d30;
+      const eIds = c.devices.map((d) => d.energy).filter(Boolean);
+      const pIds = c.devices.map((d) => d.power).filter(Boolean);
+      const days = this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(),
+        statistic_ids: eIds, period: "day", types: ["change"], units: { energy: "kWh" } });
+      const hrs = pIds.length ? this._hass.callWS({ type: "recorder/statistics_during_period",
+        start_time: new Date(Date.now() - 14 * 864e5).toISOString(), statistic_ids: pIds, period: "hour", types: ["mean"] }) : Promise.resolve({});
+      Promise.all([days, hrs]).then(([d, h]) => {
+        this._enData = { days: d || {}, hours: h || {} };
+        this._schedule();
+      }).catch(() => { this._enAt = 0; });
+    }
+
+    _dayKey(ts) {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    _enModel() {
+      // Junta tudo num modelo: kWh por dia e por aparelho (hoje vem do estado em tempo real), perfil horário, totais.
+      const c = this._enConf();
+      const data = this._enData;
+      const now = new Date();
+      const todayK = this._dayKey(now);
+      const byDay = {};
+      const add = (k, i, v) => { (byDay[k] = byDay[k] || c.devices.map(() => 0))[i] += v; };
+      c.devices.forEach((d) => {
+        for (const r of (data && data.days[d.energy]) || []) {
+          const k = this._dayKey(r.start);
+          if (k !== todayK && Number.isFinite(r.change)) add(k, d.i, Math.max(r.change, 0));
+        }
+        const s = d.energy && this._st(d.energy);
+        add(todayK, d.i, s && !dead(s) ? parseFloat(s.state) || 0 : 0);
+      });
+      const series = [];
+      for (let n = 29; n >= 0; n--) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+        const k = this._dayKey(dt);
+        series.push({ date: dt, key: k, vals: byDay[k] || null });
+      }
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+      const full = series.slice(0, -1).filter((s) => s.vals);
+      const avg = full.length ? sum(full.map((s) => sum(s.vals))) / full.length : null;
+      const avgDev = c.devices.map((d) => (full.length ? sum(full.map((s) => s.vals[d.i])) / full.length : null));
+      const monthKey = todayK.slice(0, 7);
+      const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevKey = this._dayKey(pm).slice(0, 7);
+      const dom = now.getDate();
+      let month = c.devices.map(() => 0), prevSame = 0, prevSameDays = 0, prevFull = 0;
+      for (const [k, v] of Object.entries(byDay)) {
+        if (k.startsWith(monthKey)) v.forEach((x, i) => (month[i] += x));
+        if (k.startsWith(prevKey)) {
+          prevFull += sum(v);
+          if (parseInt(k.slice(8), 10) < dom) { prevSame += sum(v); prevSameDays++; }
+        }
+      }
+      const monthTotal = sum(month);
+      const monthBeforeToday = monthTotal - sum(byDay[todayK] || [0]);
+      const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const projection = avg === null ? null : monthBeforeToday + avg * (dim - dom + 1);
+      const today = byDay[todayK] || c.devices.map(() => 0);
+      const yK = this._dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      const yesterday = byDay[yK] || null;
+      // Perfil horário: média de W por hora do dia (últimos 14 dias).
+      const prof = Array.from({ length: 24 }, () => c.devices.map(() => []));
+      c.devices.forEach((d) => {
+        for (const r of (data && data.hours[d.power]) || []) {
+          if (Number.isFinite(r.mean)) prof[new Date(r.start).getHours()][d.i].push(r.mean);
+        }
+      });
+      const profile = prof.map((h) => h.map((a) => (a.length ? sum(a) / a.length : 0)));
+      const nowW = c.devices.map((d) => {
+        const s = d.power && this._st(d.power);
+        return s && !dead(s) ? parseFloat(s.state) || 0 : null;
+      });
+      return { c, series, avg, avgDev, month, monthTotal, prevSame, prevSameDays, prevFull, projection, today, yesterday, profile, nowW, dom, dim, loaded: !!data };
+    }
+
+    _kwh(v, d = 2) {
+      return v === null || v === undefined ? "–" : num(v, v >= 100 ? 0 : v >= 10 ? 1 : d);
+    }
+
+    _money(kwh, c) {
+      return c.price && kwh !== null ? `${num(kwh * c.price, 2)} ${esc(c.currency)}` : "";
+    }
+
+    _enLegend(c) {
+      return `<div class="en-legend">${c.devices.map((d) => `<span><i class="swatch s${d.i % 4}"></i>${esc(d.name)}</span>`).join("")}</div>`;
+    }
+
+    _tileEnVazio() {
+      return `${this._head("Energia", "lightning-bolt")}<p class="muted">Junta a opção <code>energy.devices</code> à configuração para ver os consumos.</p>`;
+    }
+
+    _tileEnResumo() {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const sum = (a) => a.reduce((x, y) => x + (y || 0), 0);
+      const nowTotal = m.nowW.some((x) => x !== null) ? sum(m.nowW) : null;
+      const todayT = sum(m.today);
+      let cmp = "";
+      if (m.prevSameDays >= Math.min(m.dom - 1, 5) && m.prevSame > 0 && m.dom > 1) {
+        const cur = m.monthTotal - todayT;
+        const pct = ((cur - m.prevSame) / m.prevSame) * 100;
+        const up = pct >= 0;
+        cmp = `<span class="delta ${up ? "up" : "down"}">${icon(up ? "arrow-up" : "arrow-down", "mini")}${num(Math.abs(pct), 0)}% vs mesmo período do mês passado</span>`;
+      }
+      const kpi = (label, val, unit, sub = "") =>
+        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
+      const avgToday = m.avg ? `${todayT >= m.avg ? "acima" : "abaixo"} da média` : "";
+      return `
+        ${this._head("Energia", "lightning-bolt", `<span class="chip">aparelhos monitorizados</span>`)}
+        <div class="kpis">
+          ${kpi("Agora", nowTotal === null ? "–" : num(nowTotal, 0), "W", m.nowW.map((w, i) => (w === null ? "" : `${esc(c.devices[i].name.split(" ")[0])} ${num(w, 0)} W`)).filter(Boolean).join(" · "))}
+          ${kpi("Hoje", this._kwh(todayT), "kWh", [this._money(todayT, c), avgToday].filter(Boolean).join(" · "))}
+          ${kpi("Ontem", m.yesterday ? this._kwh(sum(m.yesterday)) : "–", "kWh", m.yesterday ? this._money(sum(m.yesterday), c) : "")}
+          ${kpi("Média diária", this._kwh(m.avg), "kWh", "últimos 30 dias")}
+          ${kpi("Este mês", this._kwh(m.monthTotal, 1), "kWh", this._money(m.monthTotal, c))}
+          ${kpi("Previsão do mês", this._kwh(m.projection, 0), "kWh", m.projection === null ? "" : this._money(m.projection, c) || `ao ritmo atual, ${m.dim} dias`)}
+        </div>
+        ${cmp ? `<div class="en-cmp">${cmp}</div>` : ""}
+        ${m.loaded ? "" : `<p class="muted small">A carregar o histórico…</p>`}`;
+    }
+
+    _ticks(max) {
+      const raw = max / 3;
+      const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+      const step = [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= raw) || raw;
+      return [step, step * 2, step * 3];
+    }
+
+    _tileEnDiario() {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const totals = m.series.map((s) => (s.vals ? s.vals.reduce((a, b) => a + b, 0) : 0));
+      const ticks = this._ticks(Math.max(...totals, m.avg || 0, 0.1));
+      const top = ticks[2];
+      const fmt = (d) => d.toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
+      const bars = m.series.map((s, n) => {
+        const tot = totals[n];
+        const segs = s.vals ? s.vals.map((v, i) => (v > 0 ? `<i class="seg s${i % 4}" style="flex-basis:${(v / top) * 100}%"></i>` : "")).reverse().join("") : "";
+        const tip = `${fmt(s.date)}${n === m.series.length - 1 ? " (até agora)" : ""}\n${s.vals ? c.devices.map((d) => `${d.name}: ${this._kwh(s.vals[d.i])} kWh`).join("\n") + `\nTotal: ${this._kwh(tot)} kWh${c.price ? ` · ${num(tot * c.price, 2)} ${c.currency}` : ""}` : "sem dados"}`;
+        const lbl = n % 7 === 2 || n === m.series.length - 1 ? `<span class="xl">${n === m.series.length - 1 ? "hoje" : fmt(s.date)}</span>` : "";
+        return `<div class="col ${n === m.series.length - 1 ? "today" : ""}" data-tip="${esc(tip)}"><div class="stack">${segs}</div>${lbl}</div>`;
+      }).join("");
+      const grid = ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${this._kwh(t, 1)}</span></div>`).join("");
+      const avgLine = m.avg ? `<div class="avg" style="bottom:${(m.avg / top) * 100}%"><span>média ${this._kwh(m.avg)} kWh</span></div>` : "";
+      return `
+        ${this._head("Consumo diário", "chart-bar", `<span class="muted small">últimos 30 dias · kWh</span>`)}
+        ${this._enLegend(c)}
+        <div class="chart"><div class="plot">${grid}${avgLine}<div class="cols">${bars}</div></div></div>`;
+    }
+
+    _tileEnPerfil() {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const totals = m.profile.map((h) => h.reduce((a, b) => a + b, 0));
+      if (!totals.some((x) => x > 0)) return `${this._head("Perfil por hora", "clock-outline")}<p class="muted">${m.loaded ? "Sem dados de potência." : "A carregar…"}</p>`;
+      const ticks = this._ticks(Math.max(...totals));
+      const top = ticks[2];
+      const peak = totals.indexOf(Math.max(...totals));
+      const low = totals.indexOf(Math.min(...totals));
+      const cur = new Date().getHours();
+      const bars = m.profile.map((h, hr) => {
+        const segs = h.map((v, i) => (v > 0 ? `<i class="seg s${i % 4}" style="flex-basis:${(v / top) * 100}%"></i>` : "")).reverse().join("");
+        const tip = `${String(hr).padStart(2, "0")}:00 a ${String((hr + 1) % 24).padStart(2, "0")}:00 (média)\n${c.devices.map((d) => `${d.name}: ${num(h[d.i], 0)} W`).join("\n")}\nTotal: ${num(totals[hr], 0)} W`;
+        return `<div class="col ${hr === cur ? "today" : ""}" data-tip="${esc(tip)}"><div class="stack">${segs}</div>${hr % 6 === 0 ? `<span class="xl">${hr}h</span>` : ""}</div>`;
+      }).join("");
+      const grid = ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${num(t, 0)}</span></div>`).join("");
+      return `
+        ${this._head("Perfil por hora", "clock-outline", `<span class="muted small">potência média · 14 dias · W</span>`)}
+        <div class="chart"><div class="plot short">${grid}<div class="cols">${bars}</div></div></div>
+        <div class="muted small">Pico às ${peak}h (${num(totals[peak], 0)} W em média) · mais baixo às ${low}h (${num(totals[low], 0)} W)</div>`;
+    }
+
+    _tileEnPartilha() {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const tot = m.monthTotal || 0;
+      const rows = c.devices.map((d) => ({ d, v: m.month[d.i] })).sort((a, b) => b.v - a.v).map(({ d, v }) => {
+        const pct = tot ? (v / tot) * 100 : 0;
+        return `<div class="share" data-tip="${esc(`${d.name}\n${this._kwh(v)} kWh este mês (${num(pct, 0)}%)${c.price ? `\n${num(v * c.price, 2)} ${c.currency}` : ""}`)}">
+          <div class="share-h"><span><i class="swatch s${d.i % 4}"></i>${esc(d.name)}</span><b>${num(pct, 0)}%</b></div>
+          <span class="bar"><i class="s${d.i % 4}" style="width:${pct}%"></i></span>
+          <span class="muted small">${this._kwh(v)} kWh${c.price ? ` · ${this._money(v, c)}` : ""}</span>
+        </div>`;
+      }).join("");
+      return `${this._head("Quem gasta mais", "chart-donut", `<span class="muted small">este mês</span>`)}<div class="shares">${rows}</div>`;
+    }
+
+    _tileEnAparelho(t) {
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const d = c.devices[t.dev];
+      if (!d) return "";
+      const w = m.nowW[d.i];
+      const sw = d.switch && this._st(d.switch);
+      const last = m.series.slice(-14);
+      const vals = last.map((s) => (s.vals ? s.vals[d.i] : 0));
+      const top = Math.max(...vals, 0.01);
+      const bars = last.map((s, n) => `<div class="col ${n === last.length - 1 ? "today" : ""}" data-tip="${esc(`${s.date.toLocaleDateString("pt-PT", { weekday: "short", day: "numeric", month: "short" })}\n${this._kwh(vals[n])} kWh`)}"><div class="stack"><i class="seg s${d.i % 4}" style="flex-basis:${(vals[n] / top) * 100}%"></i></div></div>`).join("");
+      const state = w === null ? `<span class="chip">sem dados</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">a consumir</span>`;
+      return `
+        ${this._head(d.name, (d.icon || "power-plug-outline").replace(/^mdi:/, ""), state)}
+        <div class="stat"><span class="big">${w === null ? "–" : num(w, 0)}<small>W</small></span>
+          ${sw ? this._switch(d.switch) : ""}</div>
+        <div class="en-mini">
+          <div><span class="muted small">Hoje</span><b>${this._kwh(m.today[d.i])} kWh</b></div>
+          <div><span class="muted small">Média/dia</span><b>${this._kwh(m.avgDev[d.i])} kWh</b></div>
+          <div><span class="muted small">Mês</span><b>${this._kwh(m.month[d.i], 1)} kWh</b></div>
+        </div>
+        <div class="chart"><div class="plot tiny"><div class="cols">${bars}</div></div></div>
+        <div class="muted small">últimos 14 dias${c.price ? ` · ${this._money(m.month[d.i], c)} este mês` : ""}</div>`;
+    }
+
     /* ---------- painel da impressora (Bambu Lab) ---------- */
 
     _printerCore(prefix) {
@@ -1438,6 +1704,24 @@
     }
 
     /* ---------- ações ---------- */
+
+    _tip(e) {
+      // Dica ao passar o rato por cima de barras e linhas dos gráficos (data-tip).
+      if (!this._app) return;
+      let tip = this._root.querySelector(".tip");
+      const el = e && e.target.closest && e.target.closest("[data-tip]");
+      if (!el) { if (tip) tip.hidden = true; return; }
+      if (!tip) { tip = document.createElement("div"); tip.className = "tip"; this._app.appendChild(tip); }
+      tip.textContent = el.dataset.tip;
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), a = this._app.getBoundingClientRect();
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let x = r.left - a.left + r.width / 2 - tw / 2;
+      x = Math.max(8, Math.min(x, a.width - tw - 8));
+      let y = r.top - a.top - th - 8;
+      if (y < 8) y = r.bottom - a.top + 8;
+      tip.style.transform = `translate(${x}px, ${y}px)`;
+    }
 
     _onClick(e) {
       const el = e.target.closest("[data-action]");
@@ -1800,6 +2084,60 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .fam-st { font-size:.75em; }
 .fam-st.home { color:var(--on); opacity:1; }
 .app[theme="vaulttec"] .fam-st.home { color:var(--y); }
+
+/* energia */
+.app { --c0:#338ced; --c1:#e76624; --c2:#00a888; --c3:#d28e05; }
+.app[theme="pipboy"] { --c0:#3bff6b; --c1:#1f9a43; --c2:#9dffb4; --c3:#0f5f28; }
+.app[theme="vaulttec"] { --c0:#1f4f96; --c1:#f47230; --c2:#00b894; --c3:#f2a600; }
+.s0 { --c:var(--c0); } .s1 { --c:var(--c1); } .s2 { --c:var(--c2); } .s3 { --c:var(--c3); }
+.app[theme="pipboy"] .seg.s1, .app[theme="pipboy"] .swatch.s1, .app[theme="pipboy"] .bar i.s1 { background-image:repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.45) 3px 5px); }
+.tip { position:absolute; left:0; top:0; z-index:20; pointer-events:none; white-space:pre; font-size:.8em; line-height:1.45; padding:8px 10px; border-radius:10px; background:var(--tip-bg, #171b2e); color:var(--text); border:1px solid var(--card-border); box-shadow:0 8px 24px rgba(0,0,0,.35); }
+.app[theme="pipboy"] .tip { border-radius:0; background:#021a07; }
+.app[theme="vaulttec"] .tip { background:#f4ecd2; border:2px solid var(--n); }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; }
+.kpi { display:flex; flex-direction:column; gap:4px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-width:0; }
+.kpi-l { font-size:.8em; color:var(--muted); }
+.kpi-v { font-family:var(--font-head); font-size:1.7em; font-weight:600; line-height:1; }
+.kpi-v small { font-size:.45em; font-weight:500; color:var(--muted); margin-left:4px; }
+.kpi-s { font-size:.76em; line-height:1.3; }
+.en-cmp { font-size:.85em; }
+.delta { display:inline-flex; align-items:center; gap:2px; color:var(--muted); }
+.delta.up b, .delta.down b { color:var(--text); }
+.en-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:.82em; color:var(--muted); }
+.en-legend span { display:inline-flex; align-items:center; gap:6px; }
+.swatch { width:10px; height:10px; border-radius:3px; background:var(--c); display:inline-block; flex:none; }
+.chart { width:100%; }
+.plot { position:relative; height:190px; margin-left:34px; border-bottom:1px solid var(--card-border); }
+.plot.short { height:150px; }
+.plot.tiny { height:56px; margin-left:0; }
+.gl { position:absolute; left:0; right:0; border-top:1px dashed var(--card-border); opacity:.8; }
+.gl span { position:absolute; right:100%; margin-right:6px; transform:translateY(-50%); font-size:.7em; color:var(--muted); white-space:nowrap; }
+.avg { position:absolute; left:0; right:0; border-top:2px dashed var(--text); opacity:.55; z-index:2; pointer-events:none; }
+.avg span { position:absolute; right:0; bottom:3px; font-size:.72em; color:var(--text); background:var(--tip-bg, #171b2e); padding:0 4px; border-radius:4px; }
+.cols { position:absolute; inset:0; display:flex; align-items:stretch; gap:2px; }
+.col { flex:1; position:relative; display:flex; flex-direction:column; justify-content:flex-end; min-width:0; cursor:default; }
+.col:hover .stack { filter:brightness(1.2); }
+.col:hover { background:var(--soft); }
+.stack { display:flex; flex-direction:column; justify-content:flex-end; gap:2px; height:100%; }
+.seg { display:block; flex:0 0 auto; background:var(--c); min-height:2px; }
+.stack .seg:first-child { border-radius:4px 4px 0 0; }
+.col.today .seg { opacity:.65; }
+.xl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:4px; font-size:.68em; color:var(--muted); white-space:nowrap; }
+.t-en_diario .chart, .t-en_perfil .chart { padding-bottom:18px; }
+.shares { display:flex; flex-direction:column; gap:14px; }
+.share { display:flex; flex-direction:column; gap:5px; }
+.share-h { display:flex; justify-content:space-between; align-items:center; }
+.share-h span { display:inline-flex; align-items:center; gap:7px; }
+.share .bar i { background:var(--c); }
+.en-mini { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.en-mini div { display:flex; flex-direction:column; gap:2px; }
+.en-mini b { font-family:var(--font-head); font-weight:600; }
+.app[theme="pipboy"] .kpi, .app[theme="pipboy"] .swatch, .app[theme="pipboy"] .stack .seg:first-child { border-radius:0; }
+.app[theme="pipboy"] .kpi { border:1px solid var(--card-border); }
+.app[theme="vaulttec"] .kpi { background:#ece4cc; border:2px solid var(--n); border-radius:16px 4px 16px 4px; }
+.app[theme="vaulttec"] .gl { border-color:rgba(14,35,71,.25); }
+.app[theme="vaulttec"] .avg span { background:#f4ecd2; }
+.app[theme="vaulttec"] .seg { box-shadow: inset 0 0 0 1.5px var(--n); }
 
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
