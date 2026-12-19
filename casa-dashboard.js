@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.8";
+  const VERSION = "0.7.9";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -405,7 +405,25 @@
     _put(part, html) {
       if (this._parts[part] === html) return;
       this._parts[part] = html;
-      this._el[part].innerHTML = html;
+      const el = this._el[part];
+      // Ao redesenhar a barra lateral, mantém onde ela estava deslocada (no telemóvel o menu desliza para o lado).
+      const oldNav = part === "side" && el.querySelector("nav");
+      const keep = oldNav ? { x: oldNav.scrollLeft, y: oldNav.scrollTop, sy: el.scrollTop } : null;
+      el.innerHTML = html;
+      if (keep) {
+        const nav = el.querySelector("nav");
+        el.scrollTop = keep.sy;
+        if (nav) {
+          nav.scrollLeft = keep.x;
+          nav.scrollTop = keep.y;
+          const act = nav.querySelector(".nav.active");
+          if (act && nav.scrollWidth > nav.clientWidth) {
+            const l = act.offsetLeft - nav.offsetLeft, r = l + act.offsetWidth;
+            if (l < nav.scrollLeft) nav.scrollLeft = l - 8;
+            else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 8;
+          }
+        }
+      }
     }
 
     /* ---------- barra lateral ---------- */
