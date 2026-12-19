@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.2";
+  const VERSION = "0.6.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1066,31 +1066,19 @@
         const v = parseFloat(s.state);
         const unit = s.attributes.unit_of_measurement || "";
         const filament = /filamento/i.test(i.title);
-        // Escala do anel e leitura do valor, conforme o que mede.
-        let max = 100, note = "", lvl = "";
+        // Leitura do valor, conforme o que mede.
+        let note = "", lvl = "";
         if (i.dc === "temperature") {
-          max = filament ? 60 : 40;
           if (!filament) [note, lvl] = v < 16 ? ["frio", "cold"] : v > 27 ? ["quente", "warn"] : ["confortável", "ok"];
         } else if (i.dc === "humidity") {
           if (filament) [note, lvl] = v <= 20 ? ["seco", "ok"] : v <= 40 ? ["aceitável", "mid"] : ["húmido", "warn"];
           else [note, lvl] = v < 35 ? ["seco", "mid"] : v > 65 ? ["húmido", "warn"] : ["confortável", "ok"];
         } else if (i.dc === "power") {
-          max = Math.max(this._config.power_max || 400, v);
           [note, lvl] = v < 2 ? ["em repouso", ""] : ["a consumir", "ok"];
-        } else if (i.dc === "energy") {
-          max = Math.max(v * 1.5, 1);
         }
-        const frac = Number.isFinite(v) ? Math.min(Math.max(v / max, 0), 1) : 0;
-        const r = 19, C = 2 * Math.PI * r;
-        const shortTitle = i.title.replace(/ do filamento| do ar| ambiente| neste momento/, "");
+        const shortTitle = i.title.replace(/ neste momento/, "");
         return `<button class="spool gauge ${lvl}" data-action="more-info" data-entity="${esc(id)}" title="${esc(i.title + " · " + i.desc)}">
-          <svg viewBox="0 0 48 48" class="spool-ico" aria-hidden="true">
-            <circle cx="24" cy="24" r="22" class="spool-rim"/>
-            <circle cx="24" cy="24" r="${r}" class="g-track"/>
-            <circle cx="24" cy="24" r="${r}" class="g-fill" stroke-dasharray="${(frac * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 24 24)"/>
-            <circle cx="24" cy="24" r="13" class="spool-hub"/>
-          </svg>
-          <span class="g-ico">${icon(i.ico, "mini")}</span>
+          <span class="g-ico">${icon(i.ico)}</span>
           <span class="g-val">${num(v, i.dc === "temperature" ? 1 : 0)}<small>${esc(unit)}</small></span>
           <span class="spool-mat">${esc(shortTitle)}</span>
           <span class="muted g-src">${esc(i.desc)}</span>
@@ -1098,15 +1086,7 @@
         </button>`;
       };
       const sorted = ids.sort((a, b) => order(a) - order(b));
-      const groups = [];
-      for (const id of sorted) {
-        const f = /filamento/i.test(this._sensorInfo(id).title);
-        const g = f ? "Filamento (dentro da AMS)" : "";
-        const last = groups[groups.length - 1];
-        if (last && last.g === g) last.ids.push(id); else groups.push({ g, ids: [id] });
-      }
-      const body = groups.map((x) => `${x.g ? `<div class="g-title muted small">${esc(x.g)}</div>` : ""}<div class="spools gauges">${x.ids.map(gauge).join("")}</div>`).join("");
-      return `${this._head("Sensores", "gauge")}${body}`;
+      return `${this._head("Sensores", "gauge")}<div class="spools gauges">${sorted.map(gauge).join("")}</div>`;
     }
 
     /* ---------- internet e Wi-Fi ---------- */
@@ -2492,8 +2472,14 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .gauge.mid .g-fill { stroke:#f5a524; }
 .gauge.warn .g-fill { stroke:#e5484d; }
 .gauge.cold .g-fill { stroke:#338ced; }
-.g-ico { position:absolute; top:36px; left:50%; transform:translateX(-50%); color:var(--muted); }
-.g-ico ha-icon { --mdc-icon-size:16px; }
+.g-ico { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--card-border); color:var(--text); }
+.g-ico ha-icon { --mdc-icon-size:22px; display:block; }
+.gauge.ok .g-ico { color:#4cc38a; }
+.gauge.mid .g-ico { color:#f5a524; }
+.gauge.warn .g-ico { color:#e5484d; }
+.gauge.cold .g-ico { color:#338ced; }
+.app[theme="pipboy"] .g-ico { border-radius:0; color:var(--accent) !important; background:transparent; border:1px solid var(--card-border); }
+.app[theme="vaulttec"] .g-ico { background:var(--y); color:var(--n) !important; border:2px solid var(--n); }
 .g-val { font-family:var(--font-head); font-size:1.35em; font-weight:600; line-height:1.1; margin-top:2px; }
 .g-val small { font-size:.55em; color:var(--muted); margin-left:2px; font-weight:500; }
 .g-src { font-size:.74em; line-height:1.25; }
