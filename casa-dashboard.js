@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.0";
+  const VERSION = "0.7.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1100,13 +1100,17 @@
       if (live) {
         const a = v.attributes;
         const STATES = { cleaning: "A limpar", docked: "Na base", returning: "A voltar à base", paused: "Em pausa", idle: "Parado", error: "Erro" };
-        const bat = a.battery_level;
+        const bs = t.battery && this._st(t.battery);
+        const bat = bs && !dead(bs) ? parseFloat(bs.state) : a.battery_level;
+        const bin = t.bin_full && this._st(t.bin_full);
+        const STATUS = { Charging: "a carregar", Charged: "carregado", Running: "a limpar", Stuck: "preso", Stopped: "parado", "End Mission": "fim da limpeza", "User Docking": "a voltar à base", "Base Unplugged": "base desligada" };
         const cleaning = v.state === "cleaning";
         const btn = (svc, ico, label) => `<button class="act sm" data-action="call" data-service="vacuum.${svc}" data-entity="${esc(t.vacuum)}">${icon(ico, "mini")}${label}</button>`;
         return `
           ${this._head(name, "robot-vacuum", `<span class="chip ${cleaning ? "on" : v.state === "error" ? "bad" : ""}">${esc(STATES[v.state] || v.state)}</span>`)}
-          <div class="stat"><span class="big sm">${bat === undefined ? "–" : num(bat, 0)}<small>%</small></span><span class="muted">bateria${a.status ? ` · ${esc(a.status)}` : ""}</span></div>
-          ${bat === undefined ? "" : `<span class="bar"><i style="width:${Math.min(+bat || 0, 100)}%"></i></span>`}
+          <div class="stat"><span class="big sm">${bat == null ? "–" : num(bat, 0)}<small>%</small></span><span class="muted">bateria${a.status ? ` · ${esc(STATUS[a.status] || a.status)}` : ""}</span></div>
+          ${bat == null ? "" : `<span class="bar"><i style="width:${Math.min(+bat || 0, 100)}%"></i></span>`}
+          ${bin ? `<div class="muted small">${icon(bin.state === "on" ? "delete-alert-outline" : "delete-outline", "mini")}${bin.state === "on" ? "Compartimento cheio: esvaziar" : "Compartimento com espaço"}</div>` : ""}
           <div class="robo-btns">${cleaning ? btn("pause", "pause", "Pausa") : btn("start", "play", "Limpar")}${btn("return_to_base", "home-import-outline", "Para a base")}</div>`;
       }
       // Sem integração ou indisponível: diz claramente se está na rede e desde quando não está.
