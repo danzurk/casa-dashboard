@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.6";
+  const VERSION = "0.6.7";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2183,11 +2183,11 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 .app[theme="pipboy"] {
   --bg: radial-gradient(ellipse at center, #062a0d 0%, #020d04 75%);
   --side: rgba(59,255,107,.03); --side-border: rgba(59,255,107,.35);
-  --card: rgba(59,255,107,.035); --card-border: rgba(59,255,107,.45); --card-shadow: 0 0 14px rgba(59,255,107,.08) inset;
-  --text:#3bff6b; --muted:#1f9a43; --accent:#3bff6b; --accent-text:#021a07; --on:#3bff6b;
+  --card: rgba(1,14,4,.72); --card-border: rgba(59,255,107,.5); --card-shadow: 0 0 14px rgba(59,255,107,.06) inset;
+  --text:#5dff85; --muted:#36c95e; --accent:#3bff6b; --accent-text:#021a07; --on:#3bff6b;
   --soft: rgba(59,255,107,.08); --radius:3px; --radius-sm:2px;
   --font: "VT323", "Consolas", monospace; --font-head: var(--font); --fs:19px;
-  --glow: 0 0 6px rgba(59,255,107,.6); --blur:none;
+  --glow: 0 0 3px rgba(59,255,107,.35); --blur:none;
 }
 /* ---- tema Vault-Tec ---- */
 .app[theme="vaulttec"] {
@@ -2206,11 +2206,17 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 .app[theme="pipboy"] .fx {
   pointer-events:none; position:absolute; inset:0; z-index:5;
   background:
-    repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.55) 100%);
-  animation: flicker 6s infinite steps(1);
+    repeating-linear-gradient(to bottom, rgba(0,0,0,.12) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,.35) 100%);
+  animation: flicker 8s infinite steps(1);
 }
-@keyframes flicker { 0%,100%{opacity:1} 47%{opacity:.92} 48%{opacity:1} 82%{opacity:.95} }
+@keyframes flicker { 0%,100%{opacity:1} 47%{opacity:.97} 48%{opacity:1} }
+/* Pip-Boy: o VT323 é fino; os textos pequenos sobem de tamanho para se lerem. */
+.app[theme="pipboy"] .small, .app[theme="pipboy"] .kpi-s, .app[theme="pipboy"] .kpi-l, .app[theme="pipboy"] .xl,
+.app[theme="pipboy"] .gl span, .app[theme="pipboy"] .row-desc, .app[theme="pipboy"] .g-src, .app[theme="pipboy"] .nav-meta,
+.app[theme="pipboy"] .chip, .app[theme="pipboy"] .spool-col, .app[theme="pipboy"] .tl-time, .app[theme="pipboy"] .sub { font-size:max(1em, 15px); }
+.app[theme="pipboy"] .nav-title { font-size:.85em; opacity:1; }
+.app[theme="pipboy"] .muted { color:var(--muted); opacity:1; }
 @media (prefers-reduced-motion: reduce) { .fx { animation:none !important; } }
 
 /* ---- barra lateral ---- */
