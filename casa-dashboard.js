@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.2";
+  const VERSION = "0.7.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -709,7 +709,8 @@
         const r = this._embeds.get(k);
         return r && (!r.el || host.contains(r.el));
       })) return;
-      const ico = t.icon ? t.icon.replace(/^mdi:/, "") : cams ? "cctv" : "card-outline";
+      const ico = t.icon ? t.icon.replace(/^mdi:/, "") : cams ? "cctv" : t.type === "robo" ? "robot-vacuum" : "card-outline";
+      if (t.type === "robo" && !t.title) t = { ...t, title: t.name || "Aspirador" };
       const cols = Math.max(1, Math.min(t.columns || cfgs.length, 3));
       w.classList.toggle("bare", !t.title && !cams);
       w.innerHTML = `${t.title || cams ? this._head(t.title || "Câmeras", ico) : ""}
@@ -2360,12 +2361,18 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   --ha-card-background: transparent; --card-background-color: transparent; --ha-card-border-width: 0;
   --ha-card-box-shadow: none; --ha-card-border-radius: var(--radius-sm);
   --primary-text-color: var(--text); --secondary-text-color: var(--muted); --grid-card-gap: 10px;
+  --primary-color: var(--accent); --state-icon-color: var(--muted); --divider-color: var(--card-border);
+  /* vacuum-card */
+  --vc-background: transparent; --vc-primary-text-color: var(--text); --vc-secondary-text-color: var(--muted);
+  --vc-icon-color: var(--muted); --vc-toolbar-background: var(--soft); --vc-toolbar-text-color: var(--text);
+  --vc-toolbar-icon-color: var(--accent); --vc-divider-color: var(--card-border); --vc-spacing: 10px;
   min-width:0;
 }
 .embed.cams { display:grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap:10px; }
 .slot { position:relative; min-width:0; }
 .cams .slot { border-radius:var(--radius-sm); overflow:hidden; }
 .app[theme="vaulttec"] .cams .slot { border:2px solid var(--n); }
+.t-robo .embed .slot { border-radius:var(--radius-sm); background:var(--soft); overflow:hidden; }
 /* Pip-Boy: câmeras com aspeto de monitor CRT verde */
 .app[theme="pipboy"] .cams .slot { border:1px solid #00ee00; border-radius:8px; background:rgba(0,47,0,.95); box-shadow:0 0 15px rgba(0,238,0,.3); }
 .app[theme="pipboy"] .cams .slot > * {
