@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.3";
+  const VERSION = "0.7.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -688,6 +688,22 @@
       });
     }
 
+    _styleEmbed(el, css, tries = 0) {
+      // Injeta CSS dentro do cartão embutido (shadow DOM), para acertar tamanhos que o cartão não deixa configurar.
+      const root = el.shadowRoot;
+      if (!root) {
+        if (tries < 40) setTimeout(() => this._styleEmbed(el, css, tries + 1), 250);
+        return;
+      }
+      let st = root.querySelector("style[data-casa]");
+      if (!st) {
+        st = document.createElement("style");
+        st.dataset.casa = "1";
+        root.appendChild(st);
+      }
+      st.textContent = css;
+    }
+
     _pruneEmbeds(ekeys) {
       // Remove cartões embutidos que já não são usados (fecha as ligações de vídeo deles).
       if (!this._embeds) return;
@@ -734,6 +750,7 @@
           const make = () => {
             const el = helpers.createCardElement(cfg);
             el.hass = this._hass;
+            if (t.card_style) this._styleEmbed(el, t.card_style);
             el.addEventListener("ll-rebuild", (ev) => {
               ev.stopPropagation();
               el.replaceWith(make());
