@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.7";
+  const VERSION = "0.6.8";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2213,7 +2213,7 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 @keyframes flicker { 0%,100%{opacity:1} 47%{opacity:.97} 48%{opacity:1} }
 /* Pip-Boy: o VT323 é fino; os textos pequenos sobem de tamanho para se lerem. */
 .app[theme="pipboy"] .small, .app[theme="pipboy"] .kpi-s, .app[theme="pipboy"] .kpi-l, .app[theme="pipboy"] .xl,
-.app[theme="pipboy"] .gl span, .app[theme="pipboy"] .row-desc, .app[theme="pipboy"] .g-src, .app[theme="pipboy"] .nav-meta,
+.app[theme="pipboy"] .gl span, .app[theme="pipboy"] .row-desc, .app[theme="pipboy"] .g-src,
 .app[theme="pipboy"] .chip, .app[theme="pipboy"] .spool-col, .app[theme="pipboy"] .tl-time, .app[theme="pipboy"] .sub { font-size:max(1em, 15px); }
 .app[theme="pipboy"] .nav-title { font-size:.85em; opacity:1; }
 .app[theme="pipboy"] .muted { color:var(--muted); opacity:1; }
