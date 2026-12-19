@@ -4,7 +4,7 @@ Cartão para Home Assistant que ocupa uma vista inteira (modo painel): barra lat
 
 - **Moderno:** escuro, vidro fosco, destaque âmbar.
 - **Pip-Boy:** terminal verde de fósforo com linhas de varrimento.
-- **Vault-Tec:** cartaz retro plano dos anos 50 com estética Googie: papel creme, azul-petróleo e blocos de cor.
+- **Vault-Tec:** cartaz retro plano dos anos 50 com estética Googie: azul e amarelo Vault-Tec, cartões cor de papel, estrelas atómicas e bumerangues.
 
 Os temas são só inspiração estética; o projeto não usa logótipos nem arte oficial.
 
