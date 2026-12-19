@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.8";
+  const VERSION = "0.7.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -751,6 +751,7 @@
         favoritos: this._tileFavoritos,
         impressora_painel: this._tilePrinterPanel,
         internet: this._tileInternet,
+        robo: this._tileRobo,
         en_vazio: this._tileEnVazio,
         en_resumo: this._tileEnResumo,
         en_diario: this._tileEnDiario,
@@ -1087,6 +1088,45 @@
       };
       const sorted = ids.sort((a, b) => order(a) - order(b));
       return `${this._head("Sensores", "gauge")}<div class="spools gauges">${sorted.map(gauge).join("")}</div>`;
+    }
+
+    /* ---------- aspirador robô ---------- */
+
+    _tileRobo(t) {
+      const name = t.name || "Aspirador";
+      const v = t.vacuum && this._st(t.vacuum);
+      const tr = t.tracker && this._st(t.tracker);
+      const live = v && !dead(v);
+      if (live) {
+        const a = v.attributes;
+        const STATES = { cleaning: "A limpar", docked: "Na base", returning: "A voltar à base", paused: "Em pausa", idle: "Parado", error: "Erro" };
+        const bat = a.battery_level;
+        const cleaning = v.state === "cleaning";
+        const btn = (svc, ico, label) => `<button class="act sm" data-action="call" data-service="vacuum.${svc}" data-entity="${esc(t.vacuum)}">${icon(ico, "mini")}${label}</button>`;
+        return `
+          ${this._head(name, "robot-vacuum", `<span class="chip ${cleaning ? "on" : v.state === "error" ? "bad" : ""}">${esc(STATES[v.state] || v.state)}</span>`)}
+          <div class="stat"><span class="big sm">${bat === undefined ? "–" : num(bat, 0)}<small>%</small></span><span class="muted">bateria${a.status ? ` · ${esc(a.status)}` : ""}</span></div>
+          ${bat === undefined ? "" : `<span class="bar"><i style="width:${Math.min(+bat || 0, 100)}%"></i></span>`}
+          <div class="robo-btns">${cleaning ? btn("pause", "pause", "Pausa") : btn("start", "play", "Limpar")}${btn("return_to_base", "home-import-outline", "Para a base")}</div>`;
+      }
+      // Sem integração ou indisponível: diz claramente se está na rede e desde quando não está.
+      let line, sub, cls;
+      if (tr && tr.state === "home") {
+        line = "Ligado ao Wi-Fi";
+        sub = t.vacuum ? "O Home Assistant ainda não consegue falar com ele." : "Está na rede, mas ainda não foi adicionado ao Home Assistant.";
+        cls = "mid";
+      } else if (tr) {
+        line = "Sem Wi-Fi";
+        sub = `Desligado da rede ${this._ago(tr.last_changed)}. Liga-o à base e confirma o Wi-Fi na app da iRobot.`;
+        cls = "warn";
+      } else {
+        line = "Sem ligação";
+        sub = "Não há dados deste aparelho no Home Assistant.";
+        cls = "warn";
+      }
+      return `
+        ${this._head(name, "robot-vacuum", `<span class="chip ${cls === "warn" ? "bad" : ""}">${esc(line)}</span>`)}
+        <div class="robo-off ${cls}">${icon(cls === "warn" ? "wifi-off" : "wifi")}<span><b>${esc(line)}</b><br><span class="muted small">${esc(sub)}</span></span></div>`;
     }
 
     /* ---------- internet e Wi-Fi ---------- */
@@ -2111,6 +2151,11 @@
           this._tl().limit += 300;
           this._render();
           break;
+        case "call": {
+          const [dom, svc] = (el.dataset.service || "").split(".");
+          if (dom && svc) this._hass.callService(dom, svc, id ? { entity_id: id } : {});
+          break;
+        }
         case "speedtest": {
           const s = this._st(id);
           if (!s) break;
@@ -2499,6 +2544,15 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .g-track { stroke:rgba(14,35,71,.2); }
 .app[theme="vaulttec"] .gauge.ok .g-fill { stroke:var(--b); }
 .app[theme="vaulttec"] .gauge .g-note { color:var(--n) !important; }
+
+/* aspirador */
+.robo-btns { display:flex; gap:8px; flex-wrap:wrap; }
+.robo-off { display:flex; align-items:center; gap:12px; }
+.robo-off > ha-icon { --mdc-icon-size:34px; color:var(--muted); }
+.robo-off.warn > ha-icon { color:#e5484d; }
+.robo-off.mid > ha-icon { color:#f5a524; }
+.app[theme="pipboy"] .robo-off > ha-icon { color:var(--accent) !important; }
+.app[theme="vaulttec"] .robo-off > ha-icon { color:var(--n) !important; }
 
 /* energia */
 .app[theme="moderno"] { --c0:#f5a524; --c1:#338ced; --c2:#00a888; --c3:#e24d8b; }
