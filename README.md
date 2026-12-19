@@ -64,6 +64,7 @@ tiles:
 | `theme_entity` | Opcional: `input_select` para sincronizar o tema entre dispositivos (opções Moderno, Pip-Boy, Vault-Tec). |
 | `hide_ha_ui` | `true` esconde a barra lateral e o topo do HA neste dashboard (ecrã inteiro). Para os ver de novo, acrescentar `?ha` ao endereço. |
 | `energy` | `devices`: lista de `{name, icon, power, energy, switch}` (sensor de W, sensor de kWh que acumula, tomada); `price` (€/kWh, opcional) e `currency`. Cria a página Dados > Energia com resumo, consumo diário de 30 dias com média, perfil por hora, quem gasta mais e um cartão por aparelho. |
+| `notifications` | `false` tira o botão Notificações da secção Sistema. |
 | `side_family` | `false` esconde a secção Família (pessoas em casa ou fora) da barra lateral. |
 | `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |

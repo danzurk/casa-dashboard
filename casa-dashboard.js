@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.3";
+  const VERSION = "0.6.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -545,7 +545,7 @@
       const userIco = me ? this._avatar(me, "xs") : icon("account-circle-outline", "nav-ico");
       return `
         <div class="nav-title">Sistema</div>
-        <button class="nav" data-action="notifications">${icon("bell-outline", "nav-ico")}<span class="nav-label">Notificações</span>${badge(notif)}</button>
+        ${this._config.notifications === false ? "" : `<button class="nav" data-action="notifications">${icon("bell-outline", "nav-ico")}<span class="nav-label">Notificações</span>${badge(notif)}</button>`}
         ${u.is_admin ? `<button class="nav" data-action="goto" data-path="/config">${icon("cog-outline", "nav-ico")}<span class="nav-label">Configurações</span>${badge(cfg)}</button>` : ""}
         <button class="nav" data-action="goto" data-path="/profile">${userIco}<span class="nav-label">${esc(u.name || "Perfil")}</span></button>`;
     }
