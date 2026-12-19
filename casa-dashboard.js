@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.4";
+  const VERSION = "0.1.5";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -847,7 +847,7 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
   position:relative; display:grid; grid-template-columns: 250px 1fr;
   min-height: calc(100vh - var(--header-height, 56px));
   background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--fs);
-  overflow:hidden; isolation:isolate;
+  overflow:clip; isolation:isolate;
 }
 
 /* ---- tema Moderno ---- */
