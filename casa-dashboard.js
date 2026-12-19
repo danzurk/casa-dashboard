@@ -5,7 +5,7 @@
  *
  * Uso (vista em modo painel):
  *   type: custom:casa-dashboard
- *   weather: weather.forecast_casa
+ *   weather: weather.casa
  *   tiles: [...]
  */
 (() => {
