@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.1";
+  const VERSION = "0.6.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1354,10 +1354,13 @@
     _tileNetLatencia() {
       this._netLoad();
       const m = this._netModel();
-      const t1 = Date.now(), t0 = t1 - 864e5;
+      const t1 = Date.now();
+      const first = m.lat24.length ? m.lat24[0][0] : t1 - 864e5;
+      const t0 = Math.max(t1 - 864e5, first);
+      const hours = (t1 - t0) / 3600e3;
       const hh = (t) => new Date(t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
       const chart = this._lineChart([{ pts: m.lat24.filter((p) => p[0] >= t0) }], t0, t1, {
-        avg: m.latAvg, unit: "ms", buckets: 48, min: 20,
+        avg: m.latAvg, unit: "ms", buckets: hours < 6 ? Math.max(12, Math.ceil(hours * 12)) : 48, min: 20,
         empty: m.loaded ? "Ainda sem medições." : "A carregar…",
         label: (a, i) => (i % 8 === 0 ? hh(a) : ""),
         tip: (a, b) => {
@@ -1365,13 +1368,15 @@
           return v.length ? `${hh(a)} a ${hh(b)}\nmédia ${num(v.reduce((x, y) => x + y, 0) / v.length, 0)} ms · pior ${num(Math.max(...v), 0)} ms` : `${hh(a)} a ${hh(b)}\nsem medições`;
         },
       });
-      return `${this._head("Latência", "pulse", `<span class="muted small">últimas 24 h · ms · ping a cada minuto</span>`)}${chart}`;
+      const span = hours >= 23.5 ? "últimas 24 h" : `desde as ${hh(t0)}`;
+      return `${this._head("Latência", "pulse", `<span class="muted small">${span} · ms · ping a cada minuto</span>`)}${chart}`;
     }
 
     _tileNetSemana() {
       this._netLoad();
       const m = this._netModel();
       const rows = m.stats.filter((r) => Number.isFinite(r.mean));
+      if (rows.length < 6) return `${this._head("Latência na semana", "chart-bell-curve")}<p class="muted">O histórico semanal começou hoje (${rows.length} ${rows.length === 1 ? "hora" : "horas"} registadas). O gráfico aparece a partir de 6 horas e fica completo ao fim de 7 dias.</p>`;
       const t1 = Date.now(), t0 = t1 - 7 * 864e5;
       const dd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
       const chart = this._lineChart([{ pts: rows.map((r) => [r.start + 1800e3, r.mean]) }], t0, t1, {
