@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.14";
+  const VERSION = "0.7.15";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -727,6 +727,38 @@
       st.textContent = css;
     }
 
+    _holdHeight(el) {
+      // Câmeras e cartões embutidos encolhem por instantes quando se religam. No iPhone o Safari não segura a
+      // posição do ecrã nessas quedas e a página salta para cima. O espaço do cartão só encolhe se continuar
+      // mais pequeno durante alguns segundos.
+      if (!window.ResizeObserver) return;
+      // Elementos "inline" não são medidos pelo ResizeObserver; verifica-se depois de o cartão entrar na página.
+      requestAnimationFrame(() => {
+        if (el.isConnected && getComputedStyle(el).display === "inline") el.style.display = "block";
+      });
+      let timer = null;
+      let held = 0;
+      const apply = (h) => {
+        held = h;
+        const box = el.parentElement;
+        if (box) box.style.minHeight = h ? `${Math.round(h)}px` : "";
+      };
+      new ResizeObserver(() => {
+        if (!el.isConnected) return;
+        const h = el.getBoundingClientRect().height;
+        if (h >= held) {
+          clearTimeout(timer);
+          timer = null;
+          apply(h);
+        } else if (!timer) {
+          timer = setTimeout(() => {
+            timer = null;
+            if (el.isConnected) apply(el.getBoundingClientRect().height);
+          }, 8000);
+        }
+      }).observe(el);
+    }
+
     _pruneEmbeds(ekeys) {
       // Remove cartões embutidos que já não são usados (fecha as ligações de vídeo deles).
       if (!this._embeds) return;
@@ -774,6 +806,7 @@
             const el = helpers.createCardElement(cfg);
             el.hass = this._hass;
             if (t.card_style) this._styleEmbed(el, t.card_style);
+            this._holdHeight(el);
             el.addEventListener("ll-rebuild", (ev) => {
               ev.stopPropagation();
               el.replaceWith(make());
