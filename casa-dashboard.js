@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.12";
+  const VERSION = "0.7.14";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -359,7 +359,7 @@
 
     _build() {
       this._root.innerHTML = `<style>${CSS}</style>
-        <div class="app" theme="${this._theme}">
+        <div class="app" lang="pt" theme="${this._theme}">
           <aside class="side"></aside>
           <main class="main">
             <header class="top"></header>
@@ -418,7 +418,8 @@
           nav.scrollTop = keep.y;
           const act = nav.querySelector(".nav.active");
           if (act && nav.scrollWidth > nav.clientWidth) {
-            const l = act.offsetLeft - nav.offsetLeft, r = l + act.offsetWidth;
+            const nr = nav.getBoundingClientRect(), ar = act.getBoundingClientRect();
+            const l = ar.left - nr.left + nav.scrollLeft, r = l + ar.width;
             if (l < nav.scrollLeft) nav.scrollLeft = l - 8;
             else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 8;
           }
@@ -2522,7 +2523,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .tl-time { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.9em; }
 .tl-dot { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--card); box-shadow: inset 0 0 0 2px var(--cc, var(--muted)); color:var(--cc, var(--muted)); z-index:1; }
 .tl-dot ha-icon.mini { margin:0; }
-.tl-txt { min-width:0; line-height:1.35; }
+.tl-txt { min-width:0; line-height:1.35; overflow-wrap:anywhere; }
 .c-luzes { --cc:#f5a524; } .c-pessoas { --cc:#4cc38a; } .c-seguranca { --cc:#e5484d; } .c-impressora { --cc:#8e7cff; }
 .c-tomadas { --cc:#3fb6e0; } .c-clima { --cc:#5ad1c0; } .c-media { --cc:#e86fb4; } .c-automacoes { --cc:#a0a7bd; } .c-outros { --cc:#6b7280; }
 .pill.c-luzes.on, .pill.c-pessoas.on, .pill.c-seguranca.on, .pill.c-impressora.on, .pill.c-tomadas.on, .pill.c-clima.on, .pill.c-media.on, .pill.c-automacoes.on, .pill.c-outros.on { box-shadow: inset 0 0 0 1px var(--cc); color:var(--cc); }
@@ -2775,7 +2776,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .fav.on, .fav.flash { background:var(--accent); color:var(--accent-text); }
 .app[theme="pipboy"] .fav.on *, .app[theme="pipboy"] .fav.flash * { text-shadow:none; }
 .fav.dis { opacity:.4; }
-.fav span { font-size:.88em; line-height:1.2; }
+.fav span { font-size:.88em; line-height:1.2; overflow-wrap:anywhere; hyphens:auto; }
 
 /* interruptor */
 .sw { width:42px; height:24px; border-radius:99px; background:var(--soft); position:relative; flex:none; box-shadow: inset 0 0 0 1px var(--card-border); transition: background .2s; }
@@ -2913,7 +2914,11 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   nav { flex-direction:row; overflow-x:auto; flex-basis:100%; order:3; gap:6px; }
   .nav { width:auto; flex:none; }
   .nav-title, .nav.soon, .ver, .side-foot .nav-title, .nav-meta { display:none; }
-  .side-foot { margin-left:auto; flex-direction:row; align-items:center; }
+  .side-foot { margin-left:auto; flex:1 1 0; min-width:0; flex-direction:row; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; }
+  .side-foot .nav.fam, .side-foot .nav { padding:5px 6px; }
+  /* temas numa linha própria, a toda a largura, para caberem os três */
+  .side-foot .themes { flex-basis:100%; margin-top:6px; }
+  .side-foot .themes > * { flex:1; text-align:center; }
   .side-foot .nav .nav-label, .side-foot .fam-st { display:none; }
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
