@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.0";
+  const VERSION = "0.6.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1373,7 +1373,7 @@
       const m = this._netModel();
       const rows = m.stats.filter((r) => Number.isFinite(r.mean));
       const t1 = Date.now(), t0 = t1 - 7 * 864e5;
-      const dd = (t) => new Date(t).toLocaleDateString("pt-PT", { weekday: "short", day: "numeric" });
+      const dd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
       const chart = this._lineChart([{ pts: rows.map((r) => [r.start + 1800e3, r.mean]) }], t0, t1, {
         band: rows.map((r) => [r.start + 1800e3, r.min, r.max]), unit: "ms", buckets: 28, min: 20,
         empty: "O histórico semanal começa hoje e enche-se ao longo da semana.",
