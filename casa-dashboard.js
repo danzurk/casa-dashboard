@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.4";
+  const VERSION = "0.6.5";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1033,7 +1033,7 @@
       let title, desc;
       if (ams) {
         title = dc === "humidity" ? "Humidade do filamento" : dc === "temperature" ? "Temperatura do filamento" : this._name(id);
-        desc = `Medido pela AMS${amsN && amsN !== "1" ? " " + amsN : ""} da Bambu (dentro da caixa)`;
+        desc = `AMS${amsN && amsN !== "1" ? " " + amsN : ""}`;
       } else if (dc === "temperature" || dc === "humidity") {
         title = dc === "temperature" ? "Temperatura ambiente" : "Humidade do ar";
         desc = `${devName || "Sensor"}${dev.manufacturer ? ` (${dev.manufacturer === "miaomiaoce" ? "termómetro Xiaomi" : dev.manufacturer})` : ""}`;
