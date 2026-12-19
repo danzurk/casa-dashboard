@@ -14,7 +14,7 @@
   const THEME_KEY = "casa-dashboard-theme";
 
   const FONTS_URL =
-    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&family=Roboto+Condensed:wght@400;500;700&family=VT323&display=swap";
+    "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&family=Lobster&family=Alfa+Slab+One&family=Righteous&family=Patrick+Hand&family=Roboto+Condensed:wght@400;500;700&family=VT323&display=swap";
 
   const COND = {
     "clear-night": ["Céu limpo", "weather-night"],
@@ -751,13 +751,14 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 }
 /* ---- tema Vault-Tec ---- */
 .app[theme="vaulttec"] {
-  --bg: radial-gradient(1000px 700px at 30% 0%, #1c4f96 0%, transparent 60%), #0b2347;
-  --side: #0a1f3f; --side-border: #f2c230;
-  --card: #123a6e; --card-border: #f2c230; --card-shadow: 0 6px 0 rgba(0,0,0,.25);
-  --text:#f4ecd8; --muted:#a9bad8; --accent:#f2c230; --accent-text:#0d2a52; --on:#f2c230;
-  --soft: rgba(255,255,255,.08); --radius:12px; --radius-sm:8px;
-  --font: "Roboto Condensed", "Arial Narrow", sans-serif; --font-head: "Oswald", "Arial Narrow", sans-serif; --fs:16px;
+  --bg:#e9e1ca;
+  --side:#2f6f78; --side-border:#24323d;
+  --card:#f5efdd; --card-border:#24323d; --card-shadow: 4px 4px 0 #24323d;
+  --text:#24323d; --muted:#6c6a5c; --accent:#e8853a; --accent-text:#24323d; --on:#e8853a;
+  --soft: rgba(36,50,61,.07); --radius:10px; --radius-sm:8px;
+  --font: "Roboto Condensed", "Arial Narrow", sans-serif; --font-head: "Righteous", sans-serif; --fs:16px;
   --glow:none; --blur:none;
+  --c1:#e8853a; --c2:#e9c645; --c3:#7fae6e; --c4:#5aa3a8; --c5:#4e7fb8; --c6:#d9473a; --c7:#8a6aa8;
 }
 
 .app[theme="pipboy"] * { text-shadow: var(--glow); }
@@ -778,12 +779,11 @@ ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
   max-height: calc(100vh - var(--header-height, 56px)); overflow-y:auto; position:sticky; top:0;
 }
-.app[theme="vaulttec"] .side { border-right-width:3px; }
 .brand { display:flex; gap:12px; align-items:center; padding:0 8px 6px; }
 .brand-mark { width:40px; height:40px; border-radius:var(--radius-sm); display:grid; place-items:center; background:var(--accent); color:var(--accent-text); }
 .app[theme="pipboy"] .brand-mark { background:transparent; color:var(--accent); border:1px solid var(--accent); }
 .brand-text b { font-family:var(--font-head); font-size:1.15em; display:block; }
-.app[theme="vaulttec"] .brand-text b, .app[theme="vaulttec"] h1, .app[theme="vaulttec"] h3, .app[theme="pipboy"] h3, .app[theme="pipboy"] .nav-title { text-transform:uppercase; letter-spacing:.06em; }
+.app[theme="pipboy"] h3, .app[theme="pipboy"] .nav-title { text-transform:uppercase; letter-spacing:.06em; }
 .side-weather { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:.85em; }
 .side-weather ha-icon { --mdc-icon-size:16px; }
 nav { display:flex; flex-direction:column; gap:2px; flex:1; }
@@ -826,10 +826,7 @@ h1 { margin:0; font-family:var(--font-head); font-weight:600; font-size:1.9em; l
   background:var(--card); border:1px solid var(--card-border); border-radius:var(--radius); box-shadow:var(--card-shadow);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); min-width:0;
 }
-.app[theme="vaulttec"] .tile { border-width:2px; }
 .tile-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-.app[theme="vaulttec"] .tile-head { margin:-18px -18px 0; padding:8px 18px; background:var(--accent); color:var(--accent-text); border-radius:calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0; }
-.app[theme="vaulttec"] .tile-head .chip { background:var(--accent-text); color:var(--accent); }
 h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; display:flex; align-items:center; gap:8px; color:inherit; }
 .app[theme="moderno"] h3 { color:var(--muted); font-weight:500; }
 .h-ico { --mdc-icon-size:18px; }
@@ -912,7 +909,6 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .sw:disabled { opacity:.35; }
 .app[theme="pipboy"] .sw, .app[theme="pipboy"] .sw i { border-radius:0; }
 .gsw { display:inline-flex; align-items:center; gap:8px; font-size:.85em; color:var(--muted); }
-.app[theme="vaulttec"] .gsw { color:var(--accent-text); }
 
 /* página de área: luzes */
 .lgrid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:10px; }
@@ -923,6 +919,83 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="pipboy"] .ltile.on * { text-shadow:none; }
 .ltile.dis { opacity:.4; }
 .l-name { font-weight:600; line-height:1.2; }
+
+/* ---- Vault-Tec: plano, papel creme, estilo cartaz retro ---- */
+.app[theme="vaulttec"] .side { border-right:3px solid var(--side-border); color:#f5efdd; }
+.app[theme="vaulttec"] .side .nav { color:#f5efdd; }
+.app[theme="vaulttec"] .nav-title, .app[theme="vaulttec"] .ver, .app[theme="vaulttec"] .side-weather { color:#f5efdd; opacity:.75; }
+.app[theme="vaulttec"] .nav:hover:not(:disabled) { background:rgba(245,239,221,.18); }
+.app[theme="vaulttec"] .nav.active { background:#f5efdd; color:#24323d; box-shadow:3px 3px 0 #24323d; border:2px solid #24323d; }
+.app[theme="vaulttec"] .nav { border:2px solid transparent; }
+.app[theme="vaulttec"] nav .nav .nav-ico { color:var(--c, #f5efdd); }
+.app[theme="vaulttec"] nav .nav.active .nav-ico { color:var(--c, #24323d); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+1) { --c:var(--c1); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+2) { --c:var(--c2); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+3) { --c:var(--c3); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+4) { --c:var(--c4); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+5) { --c:var(--c5); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+6) { --c:var(--c6); }
+.app[theme="vaulttec"] nav .nav:nth-of-type(7n+7) { --c:var(--c7); }
+.app[theme="vaulttec"] .nav .mini.on { color:var(--c2); }
+.app[theme="vaulttec"] .nav.active .mini.on { color:var(--c1); }
+.app[theme="vaulttec"] .brand-mark { background:var(--c5); color:#f5efdd; border:2px solid #24323d; box-shadow:3px 3px 0 #24323d; }
+.app[theme="vaulttec"] .brand-text b { font-family:"Lobster", cursive; font-size:1.6em; font-weight:400; color:#f5efdd; text-shadow:2px 2px 0 #24323d; }
+.app[theme="vaulttec"] .themes { background:rgba(36,50,61,.18); border:2px solid #24323d; }
+.app[theme="vaulttec"] .theme-btn { color:#f5efdd; }
+.app[theme="vaulttec"] .theme-btn.active { background:#f5efdd; color:#24323d; }
+.app[theme="vaulttec"] h1 { font-family:"Lobster", cursive; font-weight:400; font-size:2.4em; color:#24323d; text-shadow:2px 2px 0 #f5efdd, 4px 4px 0 rgba(36,50,61,.18); }
+.app[theme="vaulttec"] .sub { font-family:"Patrick Hand", cursive; font-size:1.15em; color:var(--c6); }
+.app[theme="vaulttec"] .clock { font-family:"Righteous", serif; color:#24323d; }
+.app[theme="vaulttec"] .tile { border:2px solid var(--card-border); }
+.app[theme="vaulttec"] .tile-head { margin:-18px -18px 0; padding:8px 16px; border-bottom:2px solid #24323d; border-radius:8px 8px 0 0; background:var(--hc, var(--c1)); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+1) { --hc:var(--c1); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+2) { --hc:var(--c3); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+3) { --hc:var(--c2); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+4) { --hc:var(--c4); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+5) { --hc:var(--c6); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+6) { --hc:var(--c5); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+7) { --hc:var(--c7); }
+.app[theme="vaulttec"] h3 { font-family:"Righteous", sans-serif; font-weight:400; letter-spacing:.08em; text-transform:uppercase; color:#24323d; }
+.app[theme="vaulttec"] .tile-head .chip { background:#f5efdd; color:#24323d; border:2px solid #24323d; }
+.app[theme="vaulttec"] .big { font-family:"Righteous", serif; font-weight:400; }
+.app[theme="vaulttec"] .row-val { font-family:"Righteous", serif; font-weight:400; }
+.app[theme="vaulttec"] .muted, .app[theme="vaulttec"] .row-sub { font-family:"Patrick Hand", cursive; font-size:1.05em; }
+.app[theme="vaulttec"] .big-ico ha-icon { color:var(--c5); }
+.app[theme="vaulttec"] .day, .app[theme="vaulttec"] .pill, .app[theme="vaulttec"] .fav, .app[theme="vaulttec"] .ltile, .app[theme="vaulttec"] .act { background:#ece4cc; border:2px solid #24323d; }
+.app[theme="vaulttec"] .pill.on { background:var(--c2); box-shadow:none; }
+.app[theme="vaulttec"] .fav.on, .app[theme="vaulttec"] .fav.flash, .app[theme="vaulttec"] .ltile.on { background:var(--c2); color:#24323d; box-shadow:3px 3px 0 #24323d; }
+.app[theme="vaulttec"] .act:hover { background:var(--c1); }
+.app[theme="vaulttec"] .act.armed { background:var(--c6); color:#f5efdd; }
+.app[theme="vaulttec"] .sw { background:#ddd3b8; box-shadow:inset 0 0 0 2px #24323d; }
+.app[theme="vaulttec"] .sw i { background:#24323d; }
+.app[theme="vaulttec"] .sw.on { background:var(--c3); }
+.app[theme="vaulttec"] .bar { background:#ddd3b8; border:2px solid #24323d; height:14px; }
+.app[theme="vaulttec"] .bar i { background:var(--c3); border-radius:0; }
+.app[theme="vaulttec"] .avatar { border:2px solid #24323d; background:var(--c4); color:#f5efdd; }
+.app[theme="vaulttec"] .avatar.home { box-shadow:0 0 0 2px var(--c3); }
+.app[theme="vaulttec"] .gsw { color:#24323d; }
+
+/* ---- Googie: estrelas atómicas, bumerangues, cantos em ângulo ---- */
+.app[theme="vaulttec"] { background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><path d='M40 34 L42.9 47.1 L56 50 L42.9 52.9 L40 66 L37.1 52.9 L24 50 L37.1 47.1Z' fill='%23e8853a' fill-opacity='0.22'/><path d='M170 61 L171.6 68.4 L179 70 L171.6 71.6 L170 79 L168.4 71.6 L161 70 L168.4 68.4Z' fill='%232f6f78' fill-opacity='0.2'/><path d='M90 163 L91.3 168.7 L97 170 L91.3 171.3 L90 177 L88.7 171.3 L83 170 L88.7 168.7Z' fill='%23d9473a' fill-opacity='0.18'/><path d='M250 138 L252.2 147.8 L262 150 L252.2 152.2 L250 162 L247.8 152.2 L238 150 L247.8 147.8Z' fill='%23e9c645' fill-opacity='0.35'/><path d='M50 240 L51.8 248.2 L60 250 L51.8 251.8 L50 260 L48.2 251.8 L40 250 L48.2 248.2Z' fill='%235aa3a8' fill-opacity='0.25'/><g fill='none' stroke='%2324323d' stroke-opacity='.10' stroke-width='2'><ellipse cx='200' cy='210' rx='34' ry='11'/><ellipse cx='200' cy='210' rx='34' ry='11' transform='rotate(60 200 210)'/><ellipse cx='200' cy='210' rx='34' ry='11' transform='rotate(-60 200 210)'/></g><circle cx='200' cy='210' r='4' fill='%23e8853a' fill-opacity='.35'/></svg>") , var(--bg); }
+.app[theme="vaulttec"] .side { background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='240'><path d='M30 30 L31.8 38.2 L40 40 L31.8 41.8 L30 50 L28.2 41.8 L20 40 L28.2 38.2Z' fill='%23f5efdd' fill-opacity='0.18'/><path d='M150 106 L152.5 117.5 L164 120 L152.5 122.5 L150 134 L147.5 122.5 L136 120 L147.5 117.5Z' fill='%23e9c645' fill-opacity='0.22'/><path d='M70 194 L71.1 198.9 L76 200 L71.1 201.1 L70 206 L68.9 201.1 L64 200 L68.9 198.9Z' fill='%23f5efdd' fill-opacity='0.2'/></svg>"), var(--side); }
+.app[theme="vaulttec"] .top { position:relative; }
+.app[theme="vaulttec"] .top-left { position:relative; padding-bottom:14px; }
+.app[theme="vaulttec"] .top-left::after { content:""; position:absolute; left:-6px; bottom:-4px; width:260px; height:30px; background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 70'><path d='M4 58 C70 6 170 2 296 22 C190 18 110 30 40 66 Z' fill='%23e8853a'/><path d='M40 66 C110 30 190 18 296 22 C200 30 130 44 70 68 Z' fill='%235aa3a8'/></svg>") no-repeat left bottom / contain; pointer-events:none; }
+.app[theme="vaulttec"] .tile { border-radius: 26px 6px 26px 6px; }
+.app[theme="vaulttec"] .tile-head { margin:-18px -18px 0; padding:12px 16px 4px; border:0; background:none; border-radius:0; }
+.app[theme="vaulttec"] .tile-head h3 { background:var(--hc, var(--c1)); padding:5px 22px 5px 14px; border:2px solid #24323d;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); box-shadow:none; }
+.app[theme="vaulttec"] .tile-head h3 .h-ico { display:none; }
+.app[theme="vaulttec"] .day, .app[theme="vaulttec"] .fav, .app[theme="vaulttec"] .ltile { border-radius:16px 4px 16px 4px; }
+.app[theme="vaulttec"] .pill, .app[theme="vaulttec"] .chip { border-radius:99px 6px 99px 6px; }
+.app[theme="vaulttec"] .act { border-radius:4px 16px 4px 16px; }
+.app[theme="vaulttec"] .nav.active { border-radius:18px 4px 18px 4px; }
+.app[theme="vaulttec"] .brand-mark { border-radius:50% 50% 50% 8px; }
+.app[theme="vaulttec"] .t-luzes .big, .app[theme="vaulttec"] .weather-now .big { color:var(--c6); text-shadow:3px 3px 0 #24323d22; }
+.app[theme="vaulttec"] .grid > .tile { position:relative; }
+.app[theme="vaulttec"] .grid > .tile::after { content:""; position:absolute; right:12px; top:12px; width:18px; height:18px; opacity:.55; pointer-events:none;
+  background:var(--hc, var(--c1)); clip-path: polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%); }
+.app[theme="vaulttec"] .grid > .tile:has(.tile-head .chip)::after { display:none; }
 
 /* ---- telemóvel ---- */
 @media (max-width: 820px) {
