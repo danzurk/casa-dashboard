@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.2.0";
+  const VERSION = "0.3.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -40,6 +40,36 @@
     offline: "Desligada", unknown: "Sem dados",
   };
 
+  const STAGE = {
+    idle: "Parada", printing: "A imprimir", offline: "Desligada", unknown: "Sem dados",
+    heating_hotend: "A aquecer o bico", heatbed_preheating: "A pré-aquecer a base", waiting_for_heatbed_temperature: "À espera da base",
+    auto_bed_leveling: "A nivelar a base", bed_level_phase_1: "A nivelar a base", bed_level_phase_2: "A nivelar a base",
+    scanning_bed_surface: "A ler a superfície", measuring_surface: "A medir a superfície", inspecting_first_layer: "A verificar a 1.ª camada",
+    cleaning_nozzle_tip: "A limpar o bico", homing_toolhead: "A posicionar a cabeça", changing_filament: "A trocar filamento",
+    filament_loading: "A carregar filamento", filament_unloading: "A descarregar filamento", calibrating_extrusion: "A calibrar a extrusão",
+    calibrating_extrusion_flow: "A calibrar o fluxo", calibrating_micro_lidar: "A calibrar o lidar", calibrating_motor_noise: "A calibrar motores",
+    identifying_build_plate_type: "A identificar a placa", cooling_chamber: "A arrefecer a câmara", heating_chamber: "A aquecer a câmara",
+    paused_user: "Pausa pelo utilizador", paused_filament_runout: "Pausa: acabou o filamento", paused_front_cover_falling: "Pausa: tampa frontal",
+    paused_nozzle_temperature_malfunction: "Pausa: temperatura do bico", paused_heat_bed_temperature_malfunction: "Pausa: temperatura da base",
+    paused_skipped_step: "Pausa: passo perdido", paused_ams_lost: "Pausa: AMS perdido", paused_nozzle_clog: "Pausa: bico entupido",
+    preparing_ams: "A preparar o AMS", check_material: "A verificar o material", m400_pause: "Pausa",
+  };
+  const stageText = (v) => STAGE[v] || String(v || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+  const TL_CATS = {
+    luzes: ["Luzes", "lightbulb-outline"],
+    pessoas: ["Pessoas", "account-outline"],
+    seguranca: ["Segurança", "shield-home-outline"],
+    impressora: ["Impressora", "printer-3d"],
+    tomadas: ["Tomadas", "power-socket-eu"],
+    clima: ["Clima", "fan"],
+    media: ["Média", "television"],
+    automacoes: ["Automações", "robot-outline"],
+    outros: ["Outros", "dots-horizontal-circle-outline"],
+  };
+  const TL_RANGES = [[6, "6 h"], [24, "24 h"], [72, "3 dias"], [168, "7 dias"]];
+  const SECURITY_DC = ["door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "moisture", "tamper", "vibration", "sound", "safety", "gas", "lock"];
+
   const DOMAIN_ICON = {
     light: "lightbulb", switch: "power-socket-eu", fan: "fan", media_player: "television",
     scene: "palette", script: "script-text-play", climate: "thermostat", cover: "window-shutter",
@@ -55,6 +85,7 @@
     return Number.isFinite(n) ? n.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d }) : "–";
   };
   const icon = (name, cls = "") => `<ha-icon class="${cls}" icon="mdi:${esc(name)}"></ha-icon>`;
+  const t2k = (t) => t.type + (t.area ? ":" + t.area : "");
   const dead = (s) => !s || s.state === "unavailable" || s.state === "unknown";
 
   function ensureFonts() {
@@ -120,6 +151,7 @@
       clearInterval(this._clock);
       clearInterval(this._repairsTimer);
       this._kiosk(false);
+      this._timelineSub(false);
       for (const k of ["_unsubForecast", "_unsubNotif"]) {
         if (this[k]) Promise.resolve(this[k]).then((u) => typeof u === "function" && u()).catch(() => {});
         this[k] = null;
@@ -355,10 +387,14 @@
       this._kiosk(this._kioskWanted() && this.isConnected);
       this._put("side", this._renderSide());
       this._put("top", this._renderTop());
-      if (this._view === "home") this._renderHome();
-      else {
-        this._homeKey = null;
-        this._put("content", this._renderArea(this._view));
+      if (this._view === "timeline") {
+        this._tilesKey = null;
+        this._timelineSub(true);
+        this._put("content", this._renderTimeline());
+      } else {
+        this._timelineSub(false);
+        this._parts.content = null;
+        this._renderTiles(this._view === "home" ? this._tilesConf() : this._areaTiles(this._view.slice(5)), this._view);
       }
     }
 
@@ -407,7 +443,7 @@
         </div>
         <nav>
           ${item("home", "view-dashboard-outline", "Início")}
-          <button class="nav soon" disabled title="Fase 2">${icon("timeline-clock-outline", "nav-ico")}<span class="nav-label">Timeline</span><span class="nav-meta">em breve</span></button>
+          ${item("timeline", "timeline-clock-outline", "Timeline")}
           <div class="nav-title">Divisões</div>
           ${areas}
         </nav>
@@ -463,6 +499,7 @@
       const time = now.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
       let title;
       if (this._view === "home") title = `${hi}${user ? ", " + esc(user) : ""}`;
+      else if (this._view === "timeline") title = "Timeline";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
         title = esc(a ? a.name : "Divisão");
@@ -492,6 +529,16 @@
      * HTML muda, e os cartões do HA embutidos (câmeras, Cielo) nunca são recriados, para o
      * vídeo em direto não reiniciar a cada atualização de estado.
      */
+    _areaTiles(area) {
+      const conf = this._config.areas[area] || {};
+      return [
+        ...(conf.tiles || []),
+        { type: "area_luzes", area, span: 3 },
+        { type: "area_dispositivos", area, span: 2 },
+        { type: "area_sensores", area },
+      ];
+    }
+
     _tilesConf() {
       return this._config.tiles && this._config.tiles.length ? this._config.tiles : this._defaultTiles();
     }
@@ -515,19 +562,18 @@
       return null;
     }
 
-    _renderHome() {
-      const tiles = this._tilesConf();
+    _renderTiles(tiles, view) {
       // Cartões embutidos identificados pela configuração: o mesmo cartão em dois temas é reaproveitado.
       const ekeys = tiles.map((t, i) => {
         const ec = this._embedConf(t);
-        return ec ? `${i}:${JSON.stringify(ec)}` : null;
+        return ec ? `${view}:${i}:${JSON.stringify(ec)}` : null;
       });
-      const key = ekeys.map((k, i) => k || `${i}`).join("|");
+      const key = view + "|" + ekeys.map((k, i) => k || `${i}:${t2k(tiles[i])}`).join("|");
       const content = this._el.content;
-      if (this._homeKey !== key || !content.querySelector(":scope > .grid")) {
-        this._homeKey = key;
+      if (this._tilesKey !== key || !content.querySelector(":scope > .grid")) {
+        const viewChanged = !this._tilesKey || this._tilesKey.split("|")[0] !== view;
+        this._tilesKey = key;
         this._pruneEmbeds(ekeys);
-        this._parts.content = null;
         this._tileHtml = [];
         content.innerHTML = "";
         const grid = document.createElement("div");
@@ -541,6 +587,7 @@
           return w;
         });
         content.appendChild(grid);
+        if (viewChanged) content.scrollTop = 0;
       }
       tiles.forEach((t, i) => {
         const w = this._tileEls[i];
@@ -621,6 +668,10 @@
         impressora: this._tileImpressora,
         tomadas: this._tileTomadas,
         favoritos: this._tileFavoritos,
+        impressora_painel: this._tilePrinterPanel,
+        area_luzes: this._tileAreaLuzes,
+        area_dispositivos: this._tileAreaDispositivos,
+        area_sensores: this._tileAreaSensores,
       }[t.type];
       if (!fn) return `<h3>${esc(t.type)}</h3><p class="muted">Tipo de cartão desconhecido.</p>`;
       return fn.call(this, t) || "";
@@ -823,19 +874,23 @@
       return `<button class="sw ${s && s.state === "on" ? "on" : ""}" ${dis ? "disabled" : ""} data-action="toggle" data-entity="${esc(id)}" aria-label="Ligar ou desligar"><i></i></button>`;
     }
 
-    /* ---------- página de área (simples, fase 4 vai enriquecer) ---------- */
+    /* ---------- páginas de divisão ---------- */
 
-    _renderArea(view) {
-      const area = view.slice(5);
-      const ids = Object.keys(this._hass.states).filter((id) => this._areaOf(id) === area && this._visible(id));
-      const by = (pred) => ids.filter(pred).sort((a, b) => this._name(a).localeCompare(this._name(b), "pt"));
-      const lights = by((id) => id.startsWith("light.") && !this._isGroup(this._st(id)));
-      const groups = by((id) => id.startsWith("light.") && this._isGroup(this._st(id)));
-      const devices = by((id) => /^(switch|fan|media_player|climate|input_boolean|cover|vacuum)\./.test(id));
-      const sensors = by(
-        (id) => id.startsWith("sensor.") && !dead(this._st(id)) && ["temperature", "humidity", "power", "energy"].includes(this._st(id).attributes.device_class)
-      );
+    _areaIds(area) {
+      const conf = this._config.areas[area] || {};
+      const hide = new Set([...(this._config.hide_entities || []), ...(conf.hide_entities || [])]);
+      // numa divisão com o painel da impressora, as entidades da impressora ficam só no painel
+      if ((conf.tiles || []).some((t) => t.type === "impressora_painel")) this._printerIds().forEach((id) => hide.add(id));
+      return Object.keys(this._hass.states)
+        .filter((id) => this._areaOf(id) === area && this._visible(id) && !hide.has(id))
+        .sort((a, b) => this._name(a).localeCompare(this._name(b), "pt"));
+    }
 
+    _tileAreaLuzes(t) {
+      const ids = this._areaIds(t.area).filter((id) => id.startsWith("light."));
+      const lights = ids.filter((id) => !this._isGroup(this._st(id)));
+      const groups = ids.filter((id) => this._isGroup(this._st(id)));
+      if (!lights.length && !groups.length) return null;
       const lightTile = (id) => {
         const s = this._st(id);
         const on = s.state === "on";
@@ -847,7 +902,15 @@
           <span class="muted">${dis ? "Indisponível" : on ? (br !== null ? `${br}%` : "Acesa") : "Apagada"}</span>
         </button>`;
       };
-      const devRow = (id) => {
+      return `${this._head("Luzes", "lightbulb-group-outline",
+        groups.map((g) => `<span class="gsw">${esc(this._name(g))} ${this._switch(g)}</span>`).join(""))}
+        <div class="lgrid">${lights.map(lightTile).join("")}</div>`;
+    }
+
+    _tileAreaDispositivos(t) {
+      const ids = this._areaIds(t.area).filter((id) => /^(switch|fan|media_player|climate|input_boolean|cover|vacuum)\./.test(id));
+      if (!ids.length) return null;
+      const row = (id) => {
         const s = this._st(id);
         const dom = id.split(".")[0];
         const stTxt = s.state === "unavailable" ? "Indisponível" : s.state === "on" ? "Ligado" : s.state === "off" ? "Desligado" : s.state;
@@ -858,25 +921,349 @@
           ${["switch", "fan", "input_boolean"].includes(dom) ? this._switch(id) : ""}
         </div>`;
       };
-      const senRow = (id) => {
+      return `${this._head("Dispositivos", "devices")}<div class="rows">${ids.map(row).join("")}</div>`;
+    }
+
+    _tileAreaSensores(t) {
+      const ids = this._areaIds(t.area).filter(
+        (id) => id.startsWith("sensor.") && !dead(this._st(id)) && ["temperature", "humidity", "power", "energy"].includes(this._st(id).attributes.device_class)
+      );
+      if (!ids.length) return null;
+      const row = (id) => {
         const s = this._st(id);
         return `<button class="row" data-action="more-info" data-entity="${esc(id)}">
           <span class="row-name">${esc(this._name(id))}</span>
-          <span class="row-val">${dead(s) ? "–" : `${num(s.state, s.attributes.device_class === "temperature" ? 1 : 0)} ${esc(s.attributes.unit_of_measurement || "")}`}</span>
+          <span class="row-val">${num(s.state, s.attributes.device_class === "temperature" ? 1 : 0)} ${esc(s.attributes.unit_of_measurement || "")}</span>
         </button>`;
       };
+      return `${this._head("Sensores", "gauge")}<div class="rows">${ids.map(row).join("")}</div>`;
+    }
 
-      const parts = [];
-      if (lights.length || groups.length)
-        parts.push(`<div class="tile s3" style="--span:3">${this._head("Luzes", "lightbulb-group-outline",
-          groups.map((g) => `<span class="gsw">${esc(this._name(g))} ${this._switch(g)}</span>`).join(""))}
-          <div class="lgrid">${lights.map(lightTile).join("")}</div></div>`);
-      if (devices.length)
-        parts.push(`<div class="tile s2" style="--span:2">${this._head("Dispositivos", "devices")}<div class="rows">${devices.map(devRow).join("")}</div></div>`);
-      if (sensors.length)
-        parts.push(`<div class="tile">${this._head("Sensores", "gauge")}<div class="rows">${sensors.map(senRow).join("")}</div></div>`);
-      if (!parts.length) parts.push(`<div class="tile"><p class="muted">Nada para mostrar nesta divisão.</p></div>`);
-      return `<div class="grid">${parts.join("")}</div>`;
+    /* ---------- painel da impressora (Bambu Lab) ---------- */
+
+    _printerCore(prefix) {
+      return prefix.replace(/^sensor\./, "").replace(/_$/, "");
+    }
+
+    _spool(s, label) {
+      if (!s) return "";
+      const a = s.attributes;
+      const empty = a.empty || s.state === "Empty" || s.state === "unknown";
+      const col = (a.color || "#888888").slice(0, 7);
+      const mat = String(a.name || s.state || "").replace(/^Bambu\s+/, "");
+      const active = a.active || a.in_extruder;
+      return `<button class="spool ${active ? "active" : ""} ${empty ? "empty" : ""}" data-action="more-info" data-entity="${esc(s.entity_id)}">
+        <svg viewBox="0 0 48 48" class="spool-ico" aria-hidden="true">
+          <circle cx="24" cy="24" r="22" class="spool-rim"/>
+          ${empty ? "" : `<circle cx="24" cy="24" r="18" fill="${esc(col)}"/>`}
+          <circle cx="24" cy="24" r="7" class="spool-hub"/>
+        </svg>
+        <span class="spool-slot">${esc(label)}</span>
+        <span class="spool-mat">${esc(empty ? "Vazio" : mat)}</span>
+        <span class="muted spool-col">${esc(empty ? "" : a.color_name || "")}</span>
+        ${active ? `<span class="chip on">Em uso</span>` : ""}
+      </button>`;
+    }
+
+    _tilePrinterPanel(t) {
+      const p = t.prefix;
+      if (!p) return null;
+      const g = (k) => this._st(`${p}${k}`);
+      const status = g("print_status");
+      if (!status) return null;
+      const core = this._printerCore(p);
+      const st = status.state;
+      const active = ["running", "pause", "prepare", "init", "slicing"].includes(st);
+      const prog = parseFloat((g("print_progress") || {}).state) || 0;
+      const rem = parseFloat((g("remaining_time") || {}).state) || 0;
+      const task = g("task_name");
+      const stage = g("current_stage");
+      const layer = g("current_layer");
+      const layers = g("total_layer_count");
+      const hm = (e) => (e && !dead(e) ? new Date(e.state).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : null);
+      const remTxt = rem >= 60 ? `${Math.floor(rem / 60)} h ${Math.round(rem % 60)} min` : `${Math.round(rem)} min`;
+      const cover = this._st(t.cover || `image.${core}_cover_image`);
+      const coverUrl = cover && !dead(cover) && cover.attributes.entity_picture;
+
+      const temp = (label, ic, cur, tgt, max) => {
+        if (!cur) return "";
+        const c = parseFloat(cur.state) || 0;
+        const tg = tgt ? parseFloat(tgt.state) || 0 : 0;
+        return `<div class="gauge">
+          <div class="gauge-top">${icon(ic, "mini")}<span>${label}</span><b>${num(c)}°</b>${tg > 0 ? `<span class="muted">/ ${num(tg)}°</span>` : ""}</div>
+          <div class="bar thin"><i style="width:${Math.min((c / max) * 100, 100)}%"></i></div>
+        </div>`;
+      };
+      const fans = [["Peça", "cooling_fan_speed"], ["Auxiliar", "aux_fan_speed"], ["Câmara", "chamber_fan_speed"]]
+        .map(([l, k]) => g(k) && `<span>${icon("fan", "mini")}${l} ${num(g(k).state)}%</span>`)
+        .filter(Boolean)
+        .join("");
+
+      const trays = [];
+      for (let u = 1; u <= 4; u++)
+        for (let n = 1; n <= 4; n++) {
+          const s = g(`ams_${u}_tray_${n}`);
+          if (s) trays.push(this._spool(s, u > 1 ? `${u}-${n}` : `${n}`));
+        }
+      const ext = g("externalspool_external_spool");
+      const amsH = g("ams_1_humidity_index");
+      const amsHum = g("ams_1_humidity");
+      const amsT = g("ams_1_temperature");
+      const hIdx = amsH ? parseInt(amsH.state, 10) : null;
+      const hTxt = hIdx ? (hIdx <= 2 ? "seco" : hIdx === 3 ? "razoável" : hIdx === 4 ? "algo húmido" : "húmido") : "";
+
+      const info = [
+        [g("print_weight"), "weight-gram", (s) => `${num(s.state, 1)} g`],
+        [g("print_length"), "tape-measure", (s) => `${num(s.state, 2)} m`],
+        [g("print_bed_type"), "layers-outline", (s) => s.state.replace(/_/g, " ")],
+        [g("nozzle_size"), "printer-3d-nozzle-outline", (s) => `${s.state} mm ${(g("nozzle_type") || { state: "" }).state.replace(/_/g, " ")}`],
+        [g("speed_profile"), "speedometer", (s) => s.state],
+      ]
+        .filter(([s]) => s && !dead(s))
+        .map(([s, ic, f]) => `<span>${icon(ic, "mini")}${esc(f(s))}</span>`)
+        .join("");
+
+      const ctrl = [];
+      if (t.light && this._st(t.light)) ctrl.push(`<span class="gsw">${icon("lightbulb-outline", "mini")}Luz ${this._switch(t.light)}</span>`);
+      if (t.power && this._st(t.power)) {
+        const ps = t.power_sensor && this._st(t.power_sensor);
+        ctrl.push(`<span class="gsw">${icon("power-plug-outline", "mini")}Tomada${ps && !dead(ps) ? ` ${num(ps.state)} W` : ""} ${this._switch(t.power)}</span>`);
+      }
+
+      return `
+        ${this._head(t.title || "Impressora 3D", "printer-3d", `<span class="chip ${active ? "on" : ""}">${esc(PRINT[st] || st)}</span>`)}
+        <div class="pp">
+          <button class="pp-cover" data-action="more-info" data-entity="${esc(cover ? cover.entity_id : `${p}print_status`)}">
+            ${coverUrl ? `<img src="${esc(coverUrl)}" alt="Peça" onerror="this.remove()">` : ""}
+            ${icon("cube-outline", "pp-ph")}
+          </button>
+          <div class="pp-main">
+            <div class="pp-task">${esc(task && !dead(task) ? task.state : active ? "Impressão" : "Sem impressão")}</div>
+            <div class="muted">${esc(stage ? stageText(stage.state) : "")}</div>
+            ${active ? `
+              <div class="bar big"><i style="width:${Math.min(prog, 100)}%"></i></div>
+              <div class="stat"><span class="big">${num(prog)}<small>%</small></span>
+                <span class="muted">${layer && layers && parseInt(layers.state, 10) > 0 ? `camada ${layer.state} de ${layers.state} · ` : ""}faltam ${remTxt}${hm(g("end_time")) ? ` · fim ${hm(g("end_time"))}` : ""}</span></div>` : ""}
+            <div class="gauges">
+              ${temp("Bico", "printer-3d-nozzle-outline", g("nozzle_temperature"), g("nozzle_target_temperature"), 300)}
+              ${temp("Base", "radiator", g("bed_temperature"), g("bed_target_temperature"), 110)}
+            </div>
+            <div class="facts">${fans}</div>
+          </div>
+        </div>
+        ${trays.length || ext ? `
+        <div class="ams">
+          <div class="ams-head"><b>Filamentos</b>
+            <span class="facts">${amsH ? `<span>${icon("water-percent", "mini")}AMS ${esc(hTxt)}${amsHum && !dead(amsHum) ? ` (${num(amsHum.state)}%)` : ""}</span>` : ""}${amsT && !dead(amsT) ? `<span>${icon("thermometer", "mini")}${num(amsT.state, 1)}°</span>` : ""}</span>
+          </div>
+          <div class="spools">${trays.join("")}${ext ? this._spool(ext, "Ext.") : ""}</div>
+        </div>` : ""}
+        <div class="pp-foot"><div class="facts">${info}</div><div class="pp-ctrl">${ctrl.join("")}</div></div>`;
+    }
+
+    /* ---------- Timeline (logbook do HA) ---------- */
+
+    _tl() {
+      if (!this._tlState) this._tlState = { hours: 24, cat: "all", area: "all", events: [], loading: false, limit: 300 };
+      return this._tlState;
+    }
+
+    _timelineSub(on) {
+      const tl = this._tl();
+      if (!on) {
+        if (tl.unsub) Promise.resolve(tl.unsub).then((u) => typeof u === "function" && u()).catch(() => {});
+        tl.unsub = null;
+        tl.subHours = null;
+        return;
+      }
+      if (tl.unsub && tl.subHours === tl.hours) return;
+      this._timelineSub(false);
+      const c = this._hass && this._hass.connection;
+      if (!c) return;
+      tl.events = [];
+      tl.loading = true;
+      tl.subHours = tl.hours;
+      const start = new Date(Date.now() - tl.hours * 3600e3).toISOString();
+      try {
+        tl.unsub = c.subscribeMessage(
+          (m) => {
+            if (m && Array.isArray(m.events)) tl.events.push(...m.events);
+            tl.loading = false;
+            this._schedule();
+          },
+          { type: "logbook/event_stream", start_time: start }
+        );
+        Promise.resolve(tl.unsub).catch(() => {
+          tl.loading = false;
+          tl.error = true;
+          this._schedule();
+        });
+      } catch (_) {
+        tl.loading = false;
+      }
+    }
+
+    _printerIds() {
+      if (this._printerSet && this._printerSetFor === this._hass.entities) return this._printerSet;
+      const set = new Set(this._config.timeline && this._config.timeline.printer_entities);
+      const prefixes = [];
+      const scan = (tiles) => (tiles || []).forEach((t) => /^impressora/.test(t.type) && t.prefix && prefixes.push(t));
+      scan(this._config.tiles);
+      Object.values(this._config.areas || {}).forEach((a) => scan(a.tiles));
+      const devs = new Set();
+      prefixes.forEach((t) => {
+        const e = this._hass.entities && this._hass.entities[`${t.prefix}print_status`];
+        if (e && e.device_id) devs.add(e.device_id);
+        if (t.power) set.add(t.power);
+        if (t.light) set.add(t.light);
+      });
+      for (const [id, e] of Object.entries(this._hass.entities || {})) if (e.device_id && devs.has(e.device_id)) set.add(id);
+      this._printerSet = set;
+      this._printerSetFor = this._hass.entities;
+      return set;
+    }
+
+    _tlCat(e) {
+      const id = e.entity_id || "";
+      if (!id) return null;
+      const d = id.split(".")[0];
+      const s = this._st(id);
+      const dc = s && s.attributes.device_class;
+      if (this._printerIds().has(id)) {
+        if (d === "sensor") return /(print_status|current_stage)$/.test(id) ? "impressora" : null;
+        if (["image", "update", "button", "number", "select", "text"].includes(d)) return null;
+        return "impressora";
+      }
+      if (["sensor", "update", "button", "number", "select", "text", "image", "event", "input_text", "input_number", "input_datetime", "tts", "conversation", "sun", "weather", "zone", "device_tracker"].includes(d)) return null;
+      const reg = this._hass.entities && this._hass.entities[id];
+      if (reg && (reg.entity_category || reg.hidden)) return null;
+      if (d === "light") return "luzes";
+      if (d === "person") return "pessoas";
+      if (["automation", "script", "scene"].includes(d)) return "automacoes";
+      if (["camera", "lock", "alarm_control_panel", "siren"].includes(d) || (d === "binary_sensor" && SECURITY_DC.includes(dc))) return "seguranca";
+      if (d === "switch") return "tomadas";
+      if (["climate", "fan", "humidifier", "water_heater"].includes(d)) return "clima";
+      if (d === "media_player") return "media";
+      return "outros";
+    }
+
+    _tlText(e) {
+      const id = e.entity_id || "";
+      const d = id.split(".")[0];
+      const v = e.state;
+      const s = this._st(id);
+      const dc = s && s.attributes.device_class;
+      if (v === "unavailable") return "ficou indisponível";
+      if (v === "unknown") return "sem dados";
+      if (/print_status$/.test(id)) return `impressão: ${(PRINT[v] || v).toLowerCase()}`;
+      if (/current_stage$/.test(id)) return stageText(v).toLowerCase();
+      if (d === "automation") return v === "off" ? "foi desligada" : v === "on" && !e.message ? "foi ligada" : "foi executada";
+      if (d === "script") return v === "on" ? "começou" : v === "off" ? "terminou" : "foi executado";
+      if (d === "scene") return "foi ativada";
+      if (d === "light") return v === "on" ? "acendeu" : v === "off" ? "apagou" : v;
+      if (d === "person") {
+        if (v === "home") return "chegou a casa";
+        if (v === "not_home") return "saiu de casa";
+        return `está em ${v}`;
+      }
+      if (d === "binary_sensor") {
+        if (["door", "window", "garage_door", "opening"].includes(dc)) return v === "on" ? "abriu" : "fechou";
+        if (["motion", "occupancy", "presence"].includes(dc)) return v === "on" ? "detetou movimento" : "sem movimento";
+        if (dc === "problem") return v === "on" ? "tem um problema" : "sem problemas";
+        return v === "on" ? "ativou" : "desativou";
+      }
+      if (d === "media_player") return { playing: "a tocar", paused: "em pausa", idle: "parado", off: "desligou", on: "ligou", standby: "em espera", buffering: "a carregar" }[v] || v;
+      if (d === "lock") return v === "locked" ? "trancou" : v === "unlocked" ? "destrancou" : v;
+      if (["switch", "fan", "input_boolean", "climate", "humidifier", "siren"].includes(d)) return v === "on" ? "ligou" : v === "off" ? "desligou" : v;
+      if (d === "camera") return v === "recording" ? "a gravar" : v === "streaming" ? "em direto" : v === "idle" ? "em repouso" : v;
+      return v || e.message || "";
+    }
+
+    _tlWho(e) {
+      const bits = [];
+      if (e.context_user_id) {
+        const p = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === e.context_user_id);
+        if (p) bits.push(`por ${this._name(p).split(/\s+/)[0]}`);
+      }
+      if (e.context_event_type === "automation_triggered" || e.context_domain === "automation")
+        bits.push(`automação ${e.context_name || ""}`.trim());
+      else if (e.context_domain === "script" && e.context_name) bits.push(`script ${e.context_name}`);
+      return bits;
+    }
+
+    _renderTimeline() {
+      const tl = this._tl();
+      const areas = (this._hass.areas || {});
+      const rows = [];
+      const counts = {};
+      for (const e of tl.events) {
+        const cat = this._tlCat(e);
+        if (!cat) continue;
+        const area = this._areaOf(e.entity_id);
+        if (tl.area !== "all" && area !== tl.area) continue;
+        counts[cat] = (counts[cat] || 0) + 1;
+        if (tl.cat !== "all" && cat !== tl.cat) continue;
+        rows.push([e, cat, area]);
+      }
+      rows.sort((a, b) => b[0].when - a[0].when);
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+
+      const ranges = TL_RANGES.map(([h, l]) =>
+        `<button class="pill ${tl.hours === h ? "on" : ""}" data-action="tl-range" data-v="${h}">${l}</button>`).join("");
+      const cats = [`<button class="pill ${tl.cat === "all" ? "on" : ""}" data-action="tl-cat" data-v="all">Tudo <b>${total}</b></button>`]
+        .concat(Object.entries(TL_CATS).filter(([k]) => counts[k] || tl.cat === k).map(([k, [l, ic]]) =>
+          `<button class="pill c-${k} ${tl.cat === k ? "on" : ""}" data-action="tl-cat" data-v="${k}">${icon(ic, "mini")}${l} <b>${counts[k] || 0}</b></button>`))
+        .join("");
+      const areaPills = [`<button class="pill ${tl.area === "all" ? "on" : ""}" data-action="tl-area" data-v="all">Todas as divisões</button>`]
+        .concat(this._areas().map((a) => `<button class="pill ${tl.area === a.area_id ? "on" : ""}" data-action="tl-area" data-v="${esc(a.area_id)}">${esc(a.name)}</button>`))
+        .join("");
+
+      const today = new Date().toDateString();
+      const yest = new Date(Date.now() - 864e5).toDateString();
+      let lastDay = null;
+      const list = rows.slice(0, tl.limit).map(([e, cat, area]) => {
+        const dt = new Date(e.when * 1000);
+        const ds = dt.toDateString();
+        let head = "";
+        if (ds !== lastDay) {
+          lastDay = ds;
+          const lbl = ds === today ? "Hoje" : ds === yest ? "Ontem" : dt.toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" });
+          head = `<div class="tl-day">${esc(lbl)}</div>`;
+        }
+        let name = e.name || (e.entity_id && this._name(e.entity_id)) || "";
+        if (cat === "impressora" && e.entity_id && !/^(switch|light)\./.test(e.entity_id)) {
+          // tira o nome técnico do dispositivo (ex.: "P1S_01P09C… Câmara" passa a "Impressora · Câmara")
+          const reg = this._hass.entities && this._hass.entities[e.entity_id];
+          const dev = reg && reg.device_id && this._hass.devices && this._hass.devices[reg.device_id];
+          const dn = dev ? dev.name_by_user || dev.name : "";
+          let rest = dn && name.startsWith(dn) ? name.slice(dn.length).trim() : name;
+          if (/(print_status|current_stage)$/.test(e.entity_id)) rest = "";
+          name = "Impressora" + (rest ? " · " + rest : "");
+        }
+        const meta = [area && areas[area] ? areas[area].name : null, ...this._tlWho(e)].filter(Boolean);
+        return `${head}<button class="tl-row c-${cat}" ${e.entity_id ? `data-action="more-info" data-entity="${esc(e.entity_id)}"` : ""}>
+          <span class="tl-time">${dt.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}</span>
+          <span class="tl-dot">${icon(TL_CATS[cat][1], "mini")}</span>
+          <span class="tl-txt"><b>${esc(name)}</b> ${esc(this._tlText(e))}${meta.length ? `<span class="muted"> · ${esc(meta.join(" · "))}</span>` : ""}</span>
+        </button>`;
+      }).join("");
+
+      const body = tl.loading
+        ? `<p class="muted">A carregar o histórico…</p>`
+        : tl.error
+          ? `<p class="muted">Não foi possível ler o histórico do HA.</p>`
+          : rows.length
+            ? `<div class="tl-list">${list}</div>${rows.length > tl.limit ? `<button class="act" data-action="tl-more">Mostrar mais (${rows.length - tl.limit})</button>` : ""}`
+            : `<p class="muted">Nada neste período.</p>`;
+
+      return `<div class="tl">
+        <div class="tile tl-filters">
+          <div class="tl-frow"><span class="muted">Período</span><div class="pills">${ranges}</div></div>
+          <div class="tl-frow"><span class="muted">Tipo</span><div class="pills">${cats}</div></div>
+          <div class="tl-frow"><span class="muted">Divisão</span><div class="pills">${areaPills}</div></div>
+        </div>
+        <div class="tile">${body}</div>
+      </div>`;
     }
 
     /* ---------- ações ---------- */
@@ -902,6 +1289,25 @@
           this._hass.callService(id.split(".")[0], "turn_on", { entity_id: id });
           el.classList.add("flash");
           setTimeout(() => el.classList.remove("flash"), 600);
+          break;
+        case "tl-range":
+          this._tl().hours = parseInt(el.dataset.v, 10);
+          this._tl().limit = 300;
+          this._render();
+          break;
+        case "tl-cat":
+          this._tl().cat = el.dataset.v;
+          this._tl().limit = 300;
+          this._render();
+          break;
+        case "tl-area":
+          this._tl().area = el.dataset.v;
+          this._tl().limit = 300;
+          this._render();
+          break;
+        case "tl-more":
+          this._tl().limit += 300;
+          this._render();
           break;
         case "goto":
           this._navigate(el.dataset.path);
@@ -1105,6 +1511,69 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 }
 .app[theme="pipboy"] .embed:not(.cams) .slot::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:10;
   background: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px); }
+/* painel da impressora */
+.pp { display:grid; grid-template-columns: minmax(140px, 220px) 1fr; gap:18px; align-items:start; }
+.pp-cover { position:relative; aspect-ratio:1; border-radius:var(--radius-sm); background:var(--soft); overflow:hidden; display:grid; place-items:center; }
+.pp-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:1; }
+.pp-ph { --mdc-icon-size:48px; opacity:.35; }
+.pp-main { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.pp-task { font-family:var(--font-head); font-size:1.3em; font-weight:600; word-break:break-word; }
+.bar.big { height:12px; }
+.bar.thin { height:6px; }
+.gauges { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+.gauge { display:flex; flex-direction:column; gap:6px; }
+.gauge-top { display:flex; align-items:baseline; gap:6px; }
+.gauge-top b { margin-left:auto; font-family:var(--font-head); }
+.ams { display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid var(--card-border); }
+.ams-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.spools { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap:10px; }
+.spool { display:flex; flex-direction:column; align-items:center; gap:3px; padding:12px 8px; border-radius:var(--radius-sm); background:var(--soft); text-align:center; position:relative; }
+.spool.active { box-shadow: inset 0 0 0 2px var(--accent); }
+.spool.empty { opacity:.5; }
+.spool-ico { width:52px; height:52px; }
+.spool-rim { fill:var(--soft); stroke:var(--muted); stroke-width:1.5; }
+.spool-hub { fill:var(--card); stroke:var(--muted); stroke-width:1.5; }
+.app[theme="moderno"] .spool-hub { fill:#1b1f33; }
+.spool-slot { position:absolute; top:6px; left:8px; font-size:.75em; color:var(--muted); }
+.spool-mat { font-weight:600; font-size:.88em; line-height:1.2; }
+.spool-col { font-size:.78em; }
+.spool .chip { margin-top:4px; }
+.pp-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding-top:10px; border-top:1px solid var(--card-border); }
+.pp-ctrl { display:flex; gap:16px; flex-wrap:wrap; }
+.app[theme="pipboy"] .pp-cover img, .app[theme="pipboy"] .spool-ico { filter: grayscale(100%) brightness(.9) contrast(1.2) sepia(70%) hue-rotate(58deg) saturate(170%); }
+.app[theme="pipboy"] .pp-cover { border:1px solid #00ee00; box-shadow:0 0 15px rgba(0,238,0,.3); }
+.app[theme="vaulttec"] .pp-cover, .app[theme="vaulttec"] .spool { border:2px solid var(--n); background:#ece4cc; }
+.app[theme="vaulttec"] .spool.active { box-shadow:3px 3px 0 var(--n); background:var(--y); }
+.app[theme="vaulttec"] .ams, .app[theme="vaulttec"] .pp-foot { border-top:2px dashed var(--n); }
+@container (max-width: 620px) { .pp { grid-template-columns: 1fr; } .pp-cover { max-width:240px; } }
+
+/* timeline */
+.tl { display:flex; flex-direction:column; gap:var(--gap); }
+.tl-filters { gap:10px; }
+.tl-frow { display:grid; grid-template-columns: 70px 1fr; gap:10px; align-items:center; }
+.tl-frow > .muted { font-size:.85em; }
+.tl-list { display:flex; flex-direction:column; }
+.tl-day { font-family:var(--font-head); font-weight:600; padding:14px 0 6px; color:var(--muted); text-transform:capitalize; }
+.tl-day:first-child { padding-top:0; }
+.tl-row { display:grid; grid-template-columns: 52px 30px 1fr; gap:10px; align-items:center; padding:7px 6px; border-radius:var(--radius-sm); position:relative; width:100%; }
+.tl-row:hover { background:var(--soft); }
+.tl-row::before { content:""; position:absolute; left:calc(6px + 52px + 10px + 14px); top:0; bottom:0; width:2px; background:var(--soft); z-index:0; }
+.tl-time { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.9em; }
+.tl-dot { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--card); box-shadow: inset 0 0 0 2px var(--cc, var(--muted)); color:var(--cc, var(--muted)); z-index:1; }
+.tl-dot ha-icon.mini { margin:0; }
+.tl-txt { min-width:0; line-height:1.35; }
+.c-luzes { --cc:#f5a524; } .c-pessoas { --cc:#4cc38a; } .c-seguranca { --cc:#e5484d; } .c-impressora { --cc:#8e7cff; }
+.c-tomadas { --cc:#3fb6e0; } .c-clima { --cc:#5ad1c0; } .c-media { --cc:#e86fb4; } .c-automacoes { --cc:#a0a7bd; } .c-outros { --cc:#6b7280; }
+.pill.c-luzes.on, .pill.c-pessoas.on, .pill.c-seguranca.on, .pill.c-impressora.on, .pill.c-tomadas.on, .pill.c-clima.on, .pill.c-media.on, .pill.c-automacoes.on, .pill.c-outros.on { box-shadow: inset 0 0 0 1px var(--cc); color:var(--cc); }
+.tl-filters .pill.on { box-shadow: inset 0 0 0 1px var(--accent); }
+.app[theme="pipboy"] .tl-row, .app[theme="pipboy"] .tl-row * { --cc: var(--accent); }
+.app[theme="pipboy"] .tl-dot { border-radius:0; }
+.app[theme="vaulttec"] .tl-dot { box-shadow:none; border:2px solid var(--n); background:var(--cc); color:var(--n); }
+.app[theme="vaulttec"] .c-luzes { --cc:var(--y); } .app[theme="vaulttec"] .c-pessoas { --cc:var(--lb); } .app[theme="vaulttec"] .c-impressora { --cc:#e8853a; }
+.app[theme="vaulttec"] .tl-filters .pill.on { background:var(--y); }
+.app[theme="vaulttec"] .tl-day { color:var(--b); font-family:"Righteous", sans-serif; }
+@container (max-width: 557px) { .tl-frow { grid-template-columns: 1fr; } .tl-row { grid-template-columns: 44px 26px 1fr; } }
+
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
 .weather-now .facts { justify-content:flex-end; }

@@ -66,18 +66,22 @@ tiles:
 | `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |
 | `area_order` | Ordem das áreas (lista de `area_id`). |
-| `areas` | Por área: `temperature`, `humidity`, `icon`. Sem isto, usa o primeiro sensor da área com essa classe. |
+| `areas` | Por área: `temperature`, `humidity`, `icon`, `tiles` (cartões extra no topo da página da divisão) e `hide_entities`. Sem `temperature`/`humidity`, usa o primeiro sensor da área com essa classe. |
+| `hide_entities` | Entidades a não mostrar nas páginas de divisão. |
+| `timeline` | `printer_entities`: entidades extra da categoria Impressora na Timeline. |
 | `persons` | Lista de `person`; por omissão, todas. |
 | `names` | Nomes a mostrar por `entity_id`. |
 | `tiles` | Cartões da página Início (ver abaixo). Cada um aceita `span` (1 a 3) e `title`. |
 
-Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA).
+Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA), `impressora_painel` (painel completo Bambu Lab: imagem da peça, progresso, temperaturas, bobinas do AMS; opções `prefix`, `light`, `power`, `power_sensor`).
+
+**Timeline:** histórico do HA (logbook) com filtros por período, tipo (luzes, pessoas, segurança, impressora, tomadas, clima, média, automações) e divisão; atualiza em direto.
 
 Qualquer cartão aceita `theme_card`: um cartão do HA a usar no lugar dele num tema específico (`moderno`, `pipboy` ou `vaulttec`). Os cartões do HA embutidos não são recriados a cada atualização, por isso o vídeo das câmeras não reinicia.
 
 ## Roteiro
 
 - [x] Fase 1: estrutura, temas, barra lateral, Início.
-- [ ] Fase 2: timeline com filtros.
+- [x] Fase 2: timeline com filtros.
 - [ ] Fase 3: popup de luzes por divisão.
 - [ ] Fase 4: páginas de divisão completas.
