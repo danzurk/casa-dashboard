@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.5.2";
+  const VERSION = "0.5.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1002,19 +1002,58 @@
       return `${this._head("Dispositivos", "devices")}<div class="rows">${ids.map(row).join("")}</div>`;
     }
 
+    _sensorInfo(id) {
+      // Descrição legível de um sensor: o que mede (título) e de onde vem (aparelho), com ícone.
+      const s = this._st(id);
+      const dc = s.attributes.device_class;
+      const custom = (this._config.sensor_labels || {})[id];
+      const ent = (this._hass.entities || {})[id] || {};
+      const dev = (this._hass.devices || {})[ent.device_id] || {};
+      const devName = dev.name_by_user || dev.name || "";
+      const model = `${dev.manufacturer || ""} ${dev.model || ""}`;
+      const ams = /bambu/i.test(model) && /\bAMS\b/i.test(dev.model || "");
+      const amsN = ((devName.match(/AMS[_ ]?(\d+)/i) || [])[1]) || "";
+      const ico = { temperature: "thermometer", humidity: "water-percent", power: "flash", energy: "lightning-bolt" }[dc] || "gauge";
+      let title, desc;
+      if (ams) {
+        title = dc === "humidity" ? "Humidade do filamento" : dc === "temperature" ? "Temperatura do filamento" : this._name(id);
+        desc = `Dentro da caixa de filamento AMS${amsN && amsN !== "1" ? " " + amsN : ""} da impressora 3D`;
+      } else if (dc === "temperature" || dc === "humidity") {
+        title = dc === "temperature" ? "Temperatura ambiente" : "Humidade do ar";
+        desc = `${devName || "Sensor"}${dev.manufacturer ? ` (${dev.manufacturer === "miaomiaoce" ? "termómetro Xiaomi" : dev.manufacturer})` : ""}`;
+      } else if (dc === "power") {
+        title = "Consumo neste momento";
+        desc = `Medido na ${devName || "tomada"}`;
+      } else if (dc === "energy") {
+        title = /month|mês/i.test(id + this._name(id)) ? "Consumo deste mês" : /today|hoje/i.test(id + this._name(id)) ? "Consumo de hoje" : "Energia consumida";
+        desc = `Medido na ${devName || "tomada"}`;
+      } else {
+        title = this._name(id);
+        desc = devName;
+      }
+      if (custom) [title, desc] = Array.isArray(custom) ? [custom[0], custom[1] || desc] : [custom, desc];
+      return { title, desc, ico, ams, dc };
+    }
+
     _tileAreaSensores(t) {
       const ids = this._areaIds(t.area).filter(
         (id) => id.startsWith("sensor.") && !dead(this._st(id)) && ["temperature", "humidity", "power", "energy"].includes(this._st(id).attributes.device_class)
       );
       if (!ids.length) return null;
+      const order = (id) => {
+        const i = this._sensorInfo(id);
+        return (i.ams ? 10 : 0) + ({ temperature: 0, humidity: 1, power: 2, energy: 3 }[i.dc] || 5);
+      };
       const row = (id) => {
         const s = this._st(id);
-        return `<button class="row" data-action="more-info" data-entity="${esc(id)}">
-          <span class="row-name">${esc(this._name(id))}</span>
+        const i = this._sensorInfo(id);
+        return `<button class="row srow" data-action="more-info" data-entity="${esc(id)}">
+          ${icon(i.ico, "row-ico")}
+          <span class="row-txt"><span class="row-name">${esc(i.title)}</span><span class="row-desc muted">${esc(i.desc)}</span></span>
           <span class="row-val">${num(s.state, s.attributes.device_class === "temperature" ? 1 : 0)} ${esc(s.attributes.unit_of_measurement || "")}</span>
         </button>`;
       };
-      return `${this._head("Sensores", "gauge")}<div class="rows">${ids.map(row).join("")}</div>`;
+      return `${this._head("Sensores", "gauge")}<div class="rows">${ids.sort((a, b) => order(a) - order(b)).map(row).join("")}</div>`;
     }
 
     /* ---------- internet e Wi-Fi ---------- */
@@ -2138,6 +2177,11 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .fam-st { font-size:.75em; }
 .fam-st.home { color:var(--on); opacity:1; }
 .app[theme="vaulttec"] .fam-st.home { color:var(--y); }
+
+.row.srow { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; text-align:left; }
+.row-ico { --mdc-icon-size:20px; color:var(--muted); }
+.row-txt { display:flex; flex-direction:column; min-width:0; }
+.row-desc { font-size:.78em; line-height:1.3; }
 
 /* energia */
 .app[theme="moderno"] { --c0:#f5a524; --c1:#338ced; --c2:#00a888; --c3:#e24d8b; }
