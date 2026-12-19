@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.6.5";
+  const VERSION = "0.6.6";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1039,10 +1039,10 @@
         desc = `${devName || "Sensor"}${dev.manufacturer ? ` (${dev.manufacturer === "miaomiaoce" ? "termómetro Xiaomi" : dev.manufacturer})` : ""}`;
       } else if (dc === "power") {
         title = "Consumo neste momento";
-        desc = `Medido na ${devName || "tomada"}`;
+        desc = devName || "Tomada";
       } else if (dc === "energy") {
         title = /month|mês/i.test(id + this._name(id)) ? "Consumo deste mês" : /today|hoje/i.test(id + this._name(id)) ? "Consumo de hoje" : "Energia consumida";
-        desc = `Medido na ${devName || "tomada"}`;
+        desc = devName || "Tomada";
       } else {
         title = this._name(id);
         desc = devName;
