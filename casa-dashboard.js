@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.1";
+  const VERSION = "0.1.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -402,23 +402,19 @@
 
     _embedConf(t) {
       const tc = t.theme_card && t.theme_card[this._theme];
-      if (tc) return tc;
-      if (t.type === "card") return t.card || null;
+      if (tc) return [tc];
+      if (t.type === "card") return t.card ? [t.card] : null;
       if (t.type === "cameras") {
         const ents = (t.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e));
-        return {
-          type: "grid",
-          square: false,
-          columns: Math.max(1, Math.min(t.columns || ents.length, 3)),
-          cards: ents.map((e) => ({
-            type: "picture-entity",
-            entity: e.entity,
-            name: e.name,
-            camera_view: e.live === false ? "auto" : "live",
-            show_state: false,
-            show_name: e.name !== false,
-          })),
-        };
+        return ents.map((e) => ({
+          type: "picture-entity",
+          entity: e.entity,
+          name: e.name,
+          camera_view: e.live === false ? "auto" : "live",
+          fit_mode: "cover",
+          show_state: false,
+          show_name: e.name !== false,
+        }));
       }
       return null;
     }
@@ -457,40 +453,48 @@
       });
     }
 
-    _mountEmbed(w, t, cfg, key) {
+    _mountEmbed(w, t, cfgs, key) {
       this._embeds = this._embeds || new Map();
+      const cams = t.type === "cameras" && !(t.theme_card && t.theme_card[this._theme]);
+      const keys = cfgs.map((_, j) => `${key}:${j}`);
       const host = w.querySelector(":scope > .embed");
-      let rec = this._embeds.get(key);
-      if (host && rec && (!rec.el || host.contains(rec.el))) return;
-      const ico = t.icon ? t.icon.replace(/^mdi:/, "") : t.type === "cameras" ? "cctv" : "card-outline";
-      w.classList.toggle("bare", !t.title && t.type !== "cameras");
-      w.innerHTML = `${t.title || t.type === "cameras" ? this._head(t.title || "Câmeras", ico) : ""}
-        <div class="embed ${t.type === "cameras" ? "cams" : ""}"></div>`;
-      const box = w.querySelector(".embed");
-      if (rec) {
-        rec.box = box;
-        if (rec.el) box.appendChild(rec.el);
-        return;
-      }
-      rec = { el: null, box };
-      this._embeds.set(key, rec);
-      if (!window.loadCardHelpers) {
-        box.innerHTML = `<p class="muted">Este cartão do Home Assistant só aparece dentro do HA.</p>`;
-        return;
-      }
-      window.loadCardHelpers().then((helpers) => {
-        const make = () => {
-          const el = helpers.createCardElement(cfg);
-          el.hass = this._hass;
-          el.addEventListener("ll-rebuild", (ev) => {
-            ev.stopPropagation();
-            const n = make();
-            el.replaceWith(n);
-          });
-          rec.el = el;
-          return el;
-        };
-        rec.box.appendChild(make());
+      if (host && keys.every((k) => {
+        const r = this._embeds.get(k);
+        return r && (!r.el || host.contains(r.el));
+      })) return;
+      const ico = t.icon ? t.icon.replace(/^mdi:/, "") : cams ? "cctv" : "card-outline";
+      const cols = Math.max(1, Math.min(t.columns || cfgs.length, 3));
+      w.classList.toggle("bare", !t.title && !cams);
+      w.innerHTML = `${t.title || cams ? this._head(t.title || "Câmeras", ico) : ""}
+        <div class="embed ${cams ? "cams" : ""}" style="--cols:${cols}">${cfgs.map(() => `<div class="slot"></div>`).join("")}</div>`;
+      const slots = w.querySelectorAll(".slot");
+      cfgs.forEach((cfg, j) => {
+        const box = slots[j];
+        let rec = this._embeds.get(keys[j]);
+        if (rec) {
+          rec.box = box;
+          if (rec.el) box.appendChild(rec.el);
+          return;
+        }
+        rec = { el: null, box };
+        this._embeds.set(keys[j], rec);
+        if (!window.loadCardHelpers) {
+          box.innerHTML = `<p class="muted">${esc(cfg.name || cfg.type)}: só aparece dentro do Home Assistant.</p>`;
+          return;
+        }
+        window.loadCardHelpers().then((helpers) => {
+          const make = () => {
+            const el = helpers.createCardElement(cfg);
+            el.hass = this._hass;
+            el.addEventListener("ll-rebuild", (ev) => {
+              ev.stopPropagation();
+              el.replaceWith(make());
+            });
+            rec.el = el;
+            return el;
+          };
+          rec.box.appendChild(make());
+        });
       });
     }
 
@@ -955,9 +959,25 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   --primary-text-color: var(--text); --secondary-text-color: var(--muted); --grid-card-gap: 10px;
   min-width:0;
 }
-.embed.cams { border-radius:var(--radius-sm); overflow:hidden; }
-.app[theme="pipboy"] .embed.cams { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3) brightness(.9); }
-.app[theme="vaulttec"] .embed.cams { border:2px solid var(--n); }
+.embed.cams { display:grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap:10px; }
+.slot { position:relative; min-width:0; }
+.cams .slot { border-radius:var(--radius-sm); overflow:hidden; }
+.app[theme="vaulttec"] .cams .slot { border:2px solid var(--n); }
+/* Pip-Boy: câmeras com aspeto de monitor CRT verde */
+.app[theme="pipboy"] .cams .slot { border:1px solid #00ee00; border-radius:8px; background:rgba(0,47,0,.95); box-shadow:0 0 15px rgba(0,238,0,.3); }
+.app[theme="pipboy"] .cams .slot > * {
+  filter: grayscale(100%) brightness(.8) contrast(1.2) sepia(70%) hue-rotate(58deg) saturate(170%) blur(.2px);
+}
+.app[theme="pipboy"] .cams .slot::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:10;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.1) 0 1px, transparent 1px 2px); }
+.app[theme="pipboy"] .cams .slot::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:9;
+  box-shadow: inset 0 0 50px rgba(0,238,0,.1); }
+/* Pip-Boy: outros cartões do HA (ex.: Cielo) em fósforo verde */
+.app[theme="pipboy"] .embed:not(.cams) .slot > * {
+  filter: grayscale(100%) brightness(.9) contrast(1.15) sepia(70%) hue-rotate(58deg) saturate(170%);
+}
+.app[theme="pipboy"] .embed:not(.cams) .slot::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:10;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px); }
 /* tempo */
 .weather-now { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:16px; }
 .weather-now .facts { justify-content:flex-end; }
@@ -1147,6 +1167,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }
+  .embed.cams { grid-template-columns: 1fr; }
   .weather-now { grid-template-columns:auto 1fr; }
   .weather-now .facts { grid-column: 1 / -1; justify-content:flex-start; }
   .clock { font-size:1.4em; }
