@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.4.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -385,6 +385,7 @@
       if (!this._hass || !this._app) return;
       this._app.setAttribute("theme", this._theme);
       this._kiosk(this._kioskWanted() && this.isConnected);
+      this._fetchSeen();
       this._put("side", this._renderSide());
       this._put("top", this._renderTop());
       if (this._view === "timeline") {
@@ -456,13 +457,57 @@
         </div>`;
     }
 
+    _personWhere(id, short = false) {
+      const s = this._st(id);
+      if (s.state === "home") return "Em casa";
+      if (s.state === "not_home") return "Fora";
+      if (s.state !== "unknown" && s.state !== "unavailable") return s.state;
+      const seen = this._seen && this._seen[id];
+      if (!seen) return "Sem dados";
+      const ago = seen.old ? `+${seen.days} d` : this._ago(new Date(seen.at * 1000).toISOString()).replace(/^há /, "");
+      if (!seen.state) return short ? `Sem dados ${ago}` : `Sem dados há ${seen.old ? "mais de " + seen.days + " dias" : ago}`;
+      const where = seen.state === "home" ? "em casa" : seen.state === "not_home" ? "fora" : seen.state;
+      return short ? `Visto ${ago}` : `Visto ${where} há ${seen.old ? "mais de " + seen.days + " dias" : ago}`;
+    }
+
+    _fetchSeen() {
+      // Pessoas sem dados: procura no histórico a última localização real (dela ou dos seus rastreadores).
+      if (!this._hass || !this._hass.callWS) return;
+      const lost = this._persons().filter((id) => ["unknown", "unavailable"].includes(this._st(id).state));
+      const key = lost.join(",");
+      if (!lost.length || (this._seenKey === key && Date.now() - (this._seenAt || 0) < 15 * 60000)) return;
+      this._seenKey = key;
+      this._seenAt = Date.now();
+      const days = this._config.history_days || 10;
+      const start = new Date(Date.now() - days * 864e5);
+      const map = {};
+      lost.forEach((id) => (map[id] = [id, ...(this._st(id).attributes.device_trackers || [])]));
+      const ids = [...new Set(Object.values(map).flat())];
+      this._hass.callWS({ type: "history/history_during_period", start_time: start.toISOString(), entity_ids: ids,
+        minimal_response: true, no_attributes: true, significant_changes_only: false })
+        .then((r) => {
+          const seen = {};
+          for (const [pid, list] of Object.entries(map)) {
+            let best = null;
+            for (const eid of list)
+              for (const row of r[eid] || [])
+                if (!["unknown", "unavailable"].includes(row.s) && (!best || row.lu > best.lu)) best = row;
+            const firstTs = start.getTime() / 1000 + 60;
+            seen[pid] = best ? { state: best.s, at: best.lu, old: best.lu <= firstTs, days } : { state: null, old: true, days };
+          }
+          this._seen = seen;
+          this._schedule();
+        })
+        .catch(() => {});
+    }
+
     _renderSideFamily() {
       if (this._config.side_family === false) return "";
       const ppl = this._persons();
       if (!ppl.length) return "";
       const rows = ppl.map((id) => {
         const s = this._st(id);
-        const where = s.state === "home" ? "Em casa" : s.state === "not_home" ? "Fora" : s.state === "unknown" ? "Sem dados" : s.state;
+        const where = this._personWhere(id, true);
         return `<button class="nav fam" data-action="more-info" data-entity="${esc(id)}">${this._avatar(id, "xs")}
           <span class="nav-label">${esc(this._name(id).split(/\s+/)[0])}</span>
           <span class="nav-meta fam-st ${s.state === "home" ? "home" : ""}">${esc(where)}</span></button>`;
@@ -796,8 +841,7 @@
         .filter((id) => this._st(id))
         .map((id) => {
           const s = this._st(id);
-          const where =
-            s.state === "home" ? "Em casa" : s.state === "not_home" ? "Fora" : s.state === "unknown" ? "Sem dados" : s.state;
+          const where = this._personWhere(id);
           return `<button class="person" data-action="more-info" data-entity="${esc(id)}">${this._avatar(id)}
             <span class="p-name">${esc(this._name(id).split(/\s+/)[0])}</span><span class="muted">${esc(where)}</span></button>`;
         })
