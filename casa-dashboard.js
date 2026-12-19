@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.10";
+  const VERSION = "0.7.11";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2903,8 +2903,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* ---- telemóvel ---- */
 @media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; align-content:start; }
-  .side { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; align-items:center; padding:12px; border-right:0; border-bottom:1px solid var(--side-border); }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content:start; }
+  .app > .fx { grid-area: 1 / 1 / -1 / -1; }
+  .side { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; align-items:center; align-content:flex-start; align-self:start; padding:12px; border-right:0; border-bottom:1px solid var(--side-border); }
   .brand { padding:0; }
   .brand-text .side-weather { display:none; }
   nav { flex-direction:row; overflow-x:auto; flex-basis:100%; order:3; gap:6px; }
