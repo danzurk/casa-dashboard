@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.11";
+  const VERSION = "0.7.12";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2905,6 +2905,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content:start; }
   .app > .fx { grid-area: 1 / 1 / -1 / -1; }
+  /* sem a barra do HA, a app do iPhone desenha por baixo do relógio: reserva esse espaço */
+  .app[kiosk] .side { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
   .side { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; align-items:center; align-content:flex-start; align-self:start; padding:12px; border-right:0; border-bottom:1px solid var(--side-border); }
   .brand { padding:0; }
   .brand-text .side-weather { display:none; }
