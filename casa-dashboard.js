@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.5";
+  const VERSION = "0.7.6";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -612,12 +612,16 @@
      */
     _areaTiles(area) {
       const conf = this._config.areas[area] || {};
-      return [
-        ...(conf.tiles || []),
-        { type: "area_sensores", area, span: 3 },
-        { type: "area_luzes", area, span: 3 },
-        { type: "area_dispositivos", area, span: 3 },
-      ];
+      // order: ordem dos blocos da página (tiles = cartões próprios da divisão).
+      const parts = {
+        tiles: conf.tiles || [],
+        sensores: [{ type: "area_sensores", area, span: conf.sensors_span || 3 }],
+        luzes: [{ type: "area_luzes", area, span: 3 }],
+        dispositivos: [{ type: "area_dispositivos", area, span: 3 }],
+      };
+      const order = conf.order || ["tiles", "sensores", "luzes", "dispositivos"];
+      const keys = [...order.filter((k) => parts[k]), ...Object.keys(parts).filter((k) => !order.includes(k))];
+      return keys.flatMap((k) => parts[k]);
     }
 
     _tilesConf() {

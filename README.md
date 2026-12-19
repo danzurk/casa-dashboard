@@ -66,6 +66,7 @@ tiles:
 | `energy` | `devices`: lista de `{name, icon, power, energy, switch}` (sensor de W, sensor de kWh que acumula, tomada); `price` (€/kWh, opcional) e `currency`. Cria a página Dados > Energia com resumo, consumo diário de 30 dias com média, perfil por hora, quem gasta mais e um cartão por aparelho. |
 | `notifications` | `false` tira o botão Notificações da secção Sistema. |
 | `card_style` (num cartão com `card`, `theme_card` ou `robo`) | CSS aplicado dentro do cartão embutido, para tamanhos que ele não deixa configurar. |
+| `areas.<id>.order` | Ordem dos blocos da página da divisão: `tiles`, `sensores`, `luzes`, `dispositivos` (por omissão nesta ordem). `sensors_span` define a largura do bloco de sensores (1 a 3). |
 | `side_family` | `false` esconde a secção Família (pessoas em casa ou fora) da barra lateral. |
 | `system` | `false` esconde a secção Sistema (Notificações, Configurações e perfil) da barra lateral. |
 | `hide_areas` | Áreas a esconder da barra lateral. |
