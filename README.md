@@ -71,7 +71,7 @@ tiles:
 
 Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA).
 
-Qualquer cartão aceita `theme_card`: um cartão do HA a usar no lugar dele num tema específico (`moderno`, `pipboy` ou `vaulttec`). Os cartões do HA embutidos não são recriados a cada atualização, por isso o vídeo das câmaras não reinicia.
+Qualquer cartão aceita `theme_card`: um cartão do HA a usar no lugar dele num tema específico (`moderno`, `pipboy` ou `vaulttec`). Os cartões do HA embutidos não são recriados a cada atualização, por isso o vídeo das câmeras não reinicia.
 
 ## Roteiro
 

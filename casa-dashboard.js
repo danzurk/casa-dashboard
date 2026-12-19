@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -393,7 +393,7 @@
 
     /*
      * A página Início é feita de cartões persistentes: cada um só é redesenhado quando o seu
-     * HTML muda, e os cartões do HA embutidos (câmaras, Cielo) nunca são recriados, para o
+     * HTML muda, e os cartões do HA embutidos (câmeras, Cielo) nunca são recriados, para o
      * vídeo em direto não reiniciar a cada atualização de estado.
      */
     _tilesConf() {
@@ -464,7 +464,7 @@
       if (host && rec && (!rec.el || host.contains(rec.el))) return;
       const ico = t.icon ? t.icon.replace(/^mdi:/, "") : t.type === "cameras" ? "cctv" : "card-outline";
       w.classList.toggle("bare", !t.title && t.type !== "cameras");
-      w.innerHTML = `${t.title || t.type === "cameras" ? this._head(t.title || "Câmaras", ico) : ""}
+      w.innerHTML = `${t.title || t.type === "cameras" ? this._head(t.title || "Câmeras", ico) : ""}
         <div class="embed ${t.type === "cameras" ? "cams" : ""}"></div>`;
       const box = w.querySelector(".embed");
       if (rec) {
