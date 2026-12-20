@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.15";
+  const VERSION = "0.7.16";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -143,6 +143,7 @@
     }
 
     connectedCallback() {
+      this._dbg("connect");
       this._clock = setInterval(() => this._schedule(), 20000);
       if (this._hass && !this._unsubForecast) this._subscribeForecast();
       if (this._hass) this._subscribeSystem();
@@ -150,6 +151,7 @@
     }
 
     disconnectedCallback() {
+      this._dbg("disconnect");
       clearInterval(this._clock);
       clearInterval(this._repairsTimer);
       this._kiosk(false);
@@ -158,6 +160,69 @@
         if (this[k]) Promise.resolve(this[k]).then((u) => typeof u === "function" && u()).catch(() => {});
         this[k] = null;
       }
+    }
+
+    /* ---------- diagnóstico (config debug: true): envia ao HA o evento casa_dashboard_debug ---------- */
+
+    _dbg(kind, data = {}) {
+      if (!this._config || !this._config.debug) return;
+      const log = (this._dbgLog = this._dbgLog || []);
+      log.push({ t: Math.round(performance.now()), kind, y: Math.round(this._dbgY()), ...data });
+      if (log.length > 60) log.shift();
+      if (!this._dbgScroll) {
+        this._dbgScroll = true;
+        this._dbgLastY = this._dbgY();
+        this._dbgTouch = false;
+        addEventListener("touchstart", () => (this._dbgTouch = true), { passive: true, capture: true });
+        addEventListener("touchend", () => setTimeout(() => (this._dbgTouch = false), 1200), { passive: true, capture: true });
+        document.addEventListener("scroll", (ev) => {
+          const y = this._dbgY();
+          const d = y - this._dbgLastY;
+          const tgt = ev.target && ev.target !== document ? (ev.target.tagName || "?") + "." + (ev.target.className || "") : "document";
+          this._dbgLastY = y;
+          if (Math.abs(d) > 150) {
+            this._dbgPush("jump", { d: Math.round(d), touch: this._dbgTouch, tgt, H: document.documentElement.scrollHeight });
+          }
+        }, { capture: true, passive: true });
+        this._dbgPush("hello", { v: VERSION, ua: navigator.userAgent.slice(0, 120), H: document.documentElement.scrollHeight, se: (document.scrollingElement || {}).tagName });
+      }
+    }
+
+    _dbgY() {
+      return (document.scrollingElement || document.documentElement).scrollTop || window.scrollY || 0;
+    }
+
+    _dbgPush(kind, data) {
+      this._dbg(kind, data);
+      const h = this._hass;
+      if (!h || !h.callWS) return;
+      clearTimeout(this._dbgT);
+      this._dbgT = setTimeout(() => {
+        const events = (this._dbgLog || []).slice(-40);
+        h.callWS({ type: "fire_event", event_type: "casa_dashboard_debug", event_data: { trigger: kind, view: this._view, theme: this._theme, events } }).catch(() => {});
+      }, 400);
+    }
+
+    _dbgObserve(els, tiles) {
+      if (!this._config.debug || !window.ResizeObserver) return;
+      if (this._dbgRO) this._dbgRO.disconnect();
+      const last = new Map();
+      this._dbgRO = new ResizeObserver((entries) => {
+        for (const e of entries) {
+          const h = Math.round(e.target.getBoundingClientRect().height);
+          const prev = last.get(e.target);
+          last.set(e.target, h);
+          if (prev !== undefined && Math.abs(h - prev) >= 30) this._dbg("h", { who: e.target.dataset.dbg, from: prev, to: h });
+        }
+      });
+      els.forEach((w, i) => {
+        w.dataset.dbg = t2k(tiles[i]) + "#" + i;
+        this._dbgRO.observe(w);
+      });
+      this._el.side.dataset.dbg = "side";
+      this._dbgRO.observe(this._el.side);
+      this._el.top.dataset.dbg = "top";
+      this._dbgRO.observe(this._el.top);
     }
 
     /* ---------- ecrã inteiro: esconde a barra lateral e o topo do HA neste dashboard ---------- */
@@ -409,7 +474,9 @@
       // Ao redesenhar a barra lateral, mantém onde ela estava deslocada (no telemóvel o menu desliza para o lado).
       const oldNav = part === "side" && el.querySelector("nav");
       const keep = oldNav ? { x: oldNav.scrollLeft, y: oldNav.scrollTop, sy: el.scrollTop } : null;
+      const hBefore = el.offsetHeight;
       el.innerHTML = html;
+      if (this._config.debug && el.offsetHeight !== hBefore) this._dbg("put", { part, from: hBefore, to: el.offsetHeight });
       if (keep) {
         const nav = el.querySelector("nav");
         el.scrollTop = keep.sy;
@@ -697,6 +764,8 @@
         });
         content.appendChild(grid);
         if (viewChanged) content.scrollTop = 0;
+        this._dbg("rebuild", { view, viewChanged });
+        this._dbgObserve(this._tileEls, tiles);
       }
       tiles.forEach((t, i) => {
         const w = this._tileEls[i];
