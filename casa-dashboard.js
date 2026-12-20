@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.18";
+  const VERSION = "0.7.19";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -334,6 +334,8 @@
           r.appendChild(st);
         } else if (!on && old) old.remove();
       }
+      // A ancoragem de rolagem decide-se no elemento que rola (o documento), fora do shadow DOM do cartão.
+      for (const e of [document.documentElement, document.body]) if (e) e.style.overflowAnchor = on ? "none" : "";
       if (this._app) this._app.toggleAttribute("kiosk", on);
     }
 
@@ -2472,6 +2474,8 @@
 
   const CSS = `
 :host { display:block; height:100%; }
+/* iPhone (WebKit): a ancoragem de rolagem corrige a posição quando cartões que mudam sozinhos (câmeras, tempo) se redesenham, e a página salta. */
+:host, .app, .app * { overflow-anchor:none; }
 * { box-sizing:border-box; }
 button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
 button:disabled { cursor:default; }
