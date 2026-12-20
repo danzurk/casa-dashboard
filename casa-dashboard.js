@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.16";
+  const VERSION = "0.7.17";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -181,11 +181,32 @@
           const tgt = ev.target && ev.target !== document ? (ev.target.tagName || "?") + "." + (ev.target.className || "") : "document";
           this._dbgLastY = y;
           if (Math.abs(d) > 150) {
-            this._dbgPush("jump", { d: Math.round(d), touch: this._dbgTouch, tgt, H: document.documentElement.scrollHeight });
+            this._dbgPush("jump", { d: Math.round(d), touch: this._dbgTouch, tgt, H: document.documentElement.scrollHeight, chain: this._dbgChain() });
           }
         }, { capture: true, passive: true });
         this._dbgPush("hello", { v: VERSION, ua: navigator.userAgent.slice(0, 120), H: document.documentElement.scrollHeight, se: (document.scrollingElement || {}).tagName });
       }
+    }
+
+    _dbgChain() {
+      // Alturas de cada camada, do cartão até ao documento (atravessa os shadow roots do HA).
+      const out = [];
+      const sr = this.shadowRoot;
+      for (const sel of [".app", ".side", ".main", ".top", ".content", ".grid"]) {
+        const e = sr && sr.querySelector(sel);
+        if (e) out.push(`${sel}:${e.offsetHeight}/${e.scrollHeight}`);
+      }
+      let n = this;
+      for (let i = 0; n && i < 20; i++) {
+        if (n.nodeType === 1) {
+          const cs = getComputedStyle(n);
+          out.push(`${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}:${n.offsetHeight}/${n.scrollHeight}${cs.overflowY !== "visible" ? " ov=" + cs.overflowY : ""}${cs.height !== "auto" ? "" : ""}`);
+        }
+        n = n.parentNode || n.host;
+        if (n && n.nodeType === 11) n = n.host;
+      }
+      out.push(`vh:${innerHeight} vv:${window.visualViewport ? Math.round(visualViewport.height) : "-"}`);
+      return out;
     }
 
     _dbgY() {
