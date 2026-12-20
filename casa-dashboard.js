@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.20";
+  const VERSION = "0.7.21";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -551,7 +551,10 @@
       if (this._parts[part] === html) return;
       this._parts[part] = html;
       const el = this._el[part];
-      // Ao redesenhar a barra lateral, mantém onde ela estava deslocada (no telemóvel o menu desliza para o lado).
+      // Barra lateral: atualiza os botões no lugar, sem recriar o <nav>, para não perder a rolagem
+      // horizontal no celular (nem o embalo do dedo) a cada mudança de temperatura, luzes, energia...
+      if (part === "side" && this._patchSide(el, html)) return;
+      if (part === "side" && !el.querySelector("nav")) this._navView = this._view;
       const oldNav = part === "side" && el.querySelector("nav");
       const keep = oldNav ? { x: oldNav.scrollLeft, y: oldNav.scrollTop, sy: el.scrollTop } : null;
       const hBefore = el.offsetHeight;
@@ -564,7 +567,9 @@
           nav.scrollLeft = keep.x;
           nav.scrollTop = keep.y;
           const act = nav.querySelector(".nav.active");
-          if (act && nav.scrollWidth > nav.clientWidth) {
+          const changed = this._navView !== this._view;
+          this._navView = this._view;
+          if (changed && act && nav.scrollWidth > nav.clientWidth) {
             const nr = nav.getBoundingClientRect(), ar = act.getBoundingClientRect();
             const l = ar.left - nr.left + nav.scrollLeft, r = l + ar.width;
             if (l < nav.scrollLeft) nav.scrollLeft = l - 8;
@@ -572,6 +577,40 @@
           }
         }
       }
+    }
+
+    _patchSide(el, html) {
+      const oldNav = [...el.children].find((c) => c.tagName === "NAV");
+      if (!oldNav) return false;
+      const t = document.createElement("template");
+      t.innerHTML = html;
+      const nn = [...t.content.children].find((c) => c.tagName === "NAV");
+      const sig = (n) => [...n.children].map((c) => c.tagName + (c.dataset.view || c.textContent.trim())).join("|");
+      if (!nn || sig(nn) !== sig(oldNav)) return false;
+      [...nn.children].forEach((c, i) => {
+        const o = oldNav.children[i];
+        if (o.className !== c.className) o.className = c.className;
+        if (o.innerHTML !== c.innerHTML) o.innerHTML = c.innerHTML;
+      });
+      for (const ch of [...el.children]) if (ch !== oldNav) ch.remove();
+      let before = true;
+      for (const n of [...t.content.childNodes]) {
+        if (n === nn) { before = false; continue; }
+        if (before) el.insertBefore(n, oldNav);
+        else el.appendChild(n);
+      }
+      // Só traz o botão ativo para a vista quando o usuário troca de cômodo.
+      if (this._navView !== this._view) {
+        this._navView = this._view;
+        const act = oldNav.querySelector(".nav.active");
+        if (act && oldNav.scrollWidth > oldNav.clientWidth) {
+          const nr = oldNav.getBoundingClientRect(), ar = act.getBoundingClientRect();
+          const l = ar.left - nr.left + oldNav.scrollLeft, r = l + ar.width;
+          if (l < oldNav.scrollLeft) oldNav.scrollLeft = l - 8;
+          else if (r > oldNav.scrollLeft + oldNav.clientWidth) oldNav.scrollLeft = r - oldNav.clientWidth + 8;
+        }
+      }
+      return true;
     }
 
     /* ---------- barra lateral ---------- */
