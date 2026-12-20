@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.17";
+  const VERSION = "0.7.18";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -181,11 +181,68 @@
           const tgt = ev.target && ev.target !== document ? (ev.target.tagName || "?") + "." + (ev.target.className || "") : "document";
           this._dbgLastY = y;
           if (Math.abs(d) > 150) {
-            this._dbgPush("jump", { d: Math.round(d), touch: this._dbgTouch, tgt, H: document.documentElement.scrollHeight, chain: this._dbgChain() });
+            this._dbgPush("jump", { d: Math.round(d), touch: this._dbgTouch, tgt, H: document.documentElement.scrollHeight, chain: this._dbgChain(), active: this._dbgActive(), atTop: this._dbgAt() });
           }
         }, { capture: true, passive: true });
+        this._dbgHook();
         this._dbgPush("hello", { v: VERSION, ua: navigator.userAgent.slice(0, 120), H: document.documentElement.scrollHeight, se: (document.scrollingElement || {}).tagName });
       }
+    }
+
+    _dbgHook() {
+      // Regista quem manda a página rolar (scrollTo, scrollIntoView, focus, scrollTop...), com a origem.
+      const self = this;
+      const where = () => ((new Error().stack || "").split("\n").slice(2, 6).map((l) => l.trim().replace(/https?:\/\/[^/]+/, "").slice(0, 110)).join(" | "));
+      const wrap = (obj, name, label) => {
+        const orig = obj[name];
+        if (typeof orig !== "function" || orig.__casa) return;
+        const f = function (...a) {
+          self._dbg("call", { fn: label, el: this && this.tagName ? this.tagName.toLowerCase() + "." + (this.className || "").toString().slice(0, 30) : "", arg: JSON.stringify(a[0] === undefined ? null : a[0]).slice(0, 60), at: where() });
+          return orig.apply(this, a);
+        };
+        f.__casa = true;
+        obj[name] = f;
+      };
+      wrap(window, "scrollTo", "window.scrollTo");
+      wrap(window, "scroll", "window.scroll");
+      wrap(window, "scrollBy", "window.scrollBy");
+      wrap(Element.prototype, "scrollIntoView", "scrollIntoView");
+      wrap(Element.prototype, "scrollTo", "el.scrollTo");
+      wrap(Element.prototype, "scrollBy", "el.scrollBy");
+      wrap(HTMLElement.prototype, "focus", "focus");
+      for (const proto of [Element.prototype]) {
+        const d = Object.getOwnPropertyDescriptor(proto, "scrollTop");
+        if (d && d.set && !d.set.__casa) {
+          const set = function (v) {
+            if (this === document.documentElement || this === document.body || this === document.scrollingElement || v > 200)
+              self._dbg("call", { fn: "scrollTop=", el: (this.tagName || "").toLowerCase() + "." + (this.className || "").toString().slice(0, 30), arg: String(v), at: where() });
+            return d.set.call(this, v);
+          };
+          set.__casa = true;
+          Object.defineProperty(proto, "scrollTop", { ...d, set });
+        }
+      }
+    }
+
+    _dbgActive() {
+      let a = document.activeElement;
+      const path = [];
+      while (a) {
+        path.push((a.tagName || "").toLowerCase() + (a.className ? "." + a.className.toString().slice(0, 25) : ""));
+        a = a.shadowRoot && a.shadowRoot.activeElement;
+      }
+      return path.join(" > ");
+    }
+
+    _dbgAt() {
+      const sr = this.shadowRoot;
+      if (!sr) return "";
+      const out = [];
+      sr.querySelectorAll(".grid > .tile").forEach((t) => {
+        const r = t.getBoundingClientRect();
+        out.push(`${t.dataset.dbg || t.className}:${Math.round(r.top)}`);
+      });
+      return out.join(" ");
     }
 
     _dbgChain() {
