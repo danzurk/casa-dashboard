@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.21";
+  const VERSION = "0.8.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -19,7 +19,7 @@
   const COND = {
     "clear-night": ["Céu limpo", "weather-night"],
     cloudy: ["Nublado", "weather-cloudy"],
-    fog: ["Nevoeiro", "weather-fog"],
+    fog: ["Neblina", "weather-fog"],
     hail: ["Granizo", "weather-hail"],
     lightning: ["Trovoada", "weather-lightning"],
     "lightning-rainy": ["Trovoada e chuva", "weather-lightning-rainy"],
@@ -31,28 +31,28 @@
     sunny: ["Sol", "weather-sunny"],
     windy: ["Vento", "weather-windy"],
     "windy-variant": ["Vento e nuvens", "weather-windy-variant"],
-    exceptional: ["Excecional", "alert-circle-outline"],
+    exceptional: ["Excepcional", "alert-circle-outline"],
   };
 
   const PRINT = {
-    idle: "Parada", running: "A imprimir", pause: "Em pausa", finish: "Concluída",
-    failed: "Falhou", prepare: "A preparar", init: "A iniciar", slicing: "A fatiar",
+    idle: "Parada", running: "Imprimindo", pause: "Em pausa", finish: "Concluída",
+    failed: "Falhou", prepare: "Preparando", init: "Iniciando", slicing: "Fatiando",
     offline: "Desligada", unknown: "Sem dados",
   };
 
   const STAGE = {
-    idle: "Parada", printing: "A imprimir", offline: "Desligada", unknown: "Sem dados",
-    heating_hotend: "A aquecer o bico", heatbed_preheating: "A pré-aquecer a base", waiting_for_heatbed_temperature: "À espera da base",
-    auto_bed_leveling: "A nivelar a base", bed_level_phase_1: "A nivelar a base", bed_level_phase_2: "A nivelar a base",
-    scanning_bed_surface: "A ler a superfície", measuring_surface: "A medir a superfície", inspecting_first_layer: "A verificar a 1.ª camada",
-    cleaning_nozzle_tip: "A limpar o bico", homing_toolhead: "A posicionar a cabeça", changing_filament: "A trocar filamento",
-    filament_loading: "A carregar filamento", filament_unloading: "A descarregar filamento", calibrating_extrusion: "A calibrar a extrusão",
-    calibrating_extrusion_flow: "A calibrar o fluxo", calibrating_micro_lidar: "A calibrar o lidar", calibrating_motor_noise: "A calibrar motores",
-    identifying_build_plate_type: "A identificar a placa", cooling_chamber: "A arrefecer a câmara", heating_chamber: "A aquecer a câmara",
-    paused_user: "Pausa pelo utilizador", paused_filament_runout: "Pausa: acabou o filamento", paused_front_cover_falling: "Pausa: tampa frontal",
+    idle: "Parada", printing: "Imprimindo", offline: "Desligada", unknown: "Sem dados",
+    heating_hotend: "Aquecendo o bico", heatbed_preheating: "Pré-aquecendo a base", waiting_for_heatbed_temperature: "Aguardando a base",
+    auto_bed_leveling: "Nivelando a base", bed_level_phase_1: "Nivelando a base", bed_level_phase_2: "Nivelando a base",
+    scanning_bed_surface: "Lendo a superfície", measuring_surface: "Medindo a superfície", inspecting_first_layer: "Verificando a 1ª camada",
+    cleaning_nozzle_tip: "Limpando o bico", homing_toolhead: "Posicionando a cabeça", changing_filament: "Trocando filamento",
+    filament_loading: "Carregando filamento", filament_unloading: "Descarregando filamento", calibrating_extrusion: "Calibrando a extrusão",
+    calibrating_extrusion_flow: "Calibrando o fluxo", calibrating_micro_lidar: "Calibrando o lidar", calibrating_motor_noise: "Calibrando motores",
+    identifying_build_plate_type: "Identificando a placa", cooling_chamber: "Resfriando a câmara", heating_chamber: "Aquecendo a câmara",
+    paused_user: "Pausa pelo usuário", paused_filament_runout: "Pausa: acabou o filamento", paused_front_cover_falling: "Pausa: tampa frontal",
     paused_nozzle_temperature_malfunction: "Pausa: temperatura do bico", paused_heat_bed_temperature_malfunction: "Pausa: temperatura da base",
     paused_skipped_step: "Pausa: passo perdido", paused_ams_lost: "Pausa: AMS perdido", paused_nozzle_clog: "Pausa: bico entupido",
-    preparing_ams: "A preparar o AMS", check_material: "A verificar o material", m400_pause: "Pausa",
+    preparing_ams: "Preparando o AMS", check_material: "Verificando o material", m400_pause: "Pausa",
   };
   const stageText = (v) => STAGE[v] || String(v || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -63,7 +63,7 @@
     impressora: ["Impressora", "printer-3d"],
     tomadas: ["Tomadas", "power-socket-eu"],
     clima: ["Clima", "fan"],
-    media: ["Média", "television"],
+    media: ["Mídia", "television"],
     automacoes: ["Automações", "robot-outline"],
     outros: ["Outros", "dots-horizontal-circle-outline"],
   };
@@ -82,7 +82,7 @@
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const num = (v, d = 0) => {
     const n = parseFloat(v);
-    return Number.isFinite(n) ? n.toLocaleString("pt-PT", { maximumFractionDigits: d, minimumFractionDigits: d }) : "–";
+    return Number.isFinite(n) ? n.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }) : "–";
   };
   const icon = (name, cls = "") => `<ha-icon class="${cls}" icon="mdi:${esc(name)}"></ha-icon>`;
   const t2k = (t) => t.type + (t.area ? ":" + t.area : "");
@@ -397,6 +397,11 @@
       const id = this._config.theme_entity;
       const s = id && this._hass.states[id];
       const t = s && this._themeFromLabel(s.state);
+      const p = this._themePending;
+      if (p) {
+        if (t === p.t || Date.now() > p.until) this._themePending = null;
+        else return;
+      }
       if (t && t !== this._theme) this._setTheme(t, false);
     }
 
@@ -411,7 +416,10 @@
       if (push && id && this._hass.states[id]) {
         const opts = this._hass.states[id].attributes.options || [];
         const opt = opts.find((o) => this._themeFromLabel(o) === t);
-        if (opt) this._hass.callService("input_select", "select_option", { entity_id: id, option: opt });
+        if (opt) {
+          this._themePending = { t, until: Date.now() + 10000 };
+          this._hass.callService("input_select", "select_option", { entity_id: id, option: opt });
+        }
       }
       this._render();
     }
@@ -504,7 +512,7 @@
 
     _build() {
       this._root.innerHTML = `<style>${CSS}</style>
-        <div class="app" lang="pt" theme="${this._theme}">
+        <div class="app" lang="pt-BR" theme="${this._theme}">
           <aside class="side"></aside>
           <main class="main">
             <header class="top"></header>
@@ -538,7 +546,16 @@
       if (this._view === "timeline") {
         this._tilesKey = null;
         this._timelineSub(true);
-        this._put("content", this._renderTimeline());
+        const tl = this._tl();
+        // Só redesenha quando chegam eventos ou mudam filtros, divisões ou o dia (não a cada mudança de estado).
+        const tlKey = [tl.events.length, tl.trimAt, tl.hours, tl.cat, tl.area, tl.limit, tl.loading, tl.error, new Date().toDateString()].join("|");
+        const same = this._tlKey === tlKey && this._tlAreas === this._hass.areas && this._tlEnts === this._hass.entities;
+        if (!same || this._parts.content == null) {
+          this._tlKey = tlKey;
+          this._tlAreas = this._hass.areas;
+          this._tlEnts = this._hass.entities;
+          this._put("content", this._renderTimeline());
+        }
       } else {
         this._timelineSub(false);
         this._parts.content = null;
@@ -653,7 +670,7 @@
         <nav>
           ${item("home", "view-dashboard-outline", "Início")}
           ${item("timeline", "timeline-clock-outline", "Timeline")}
-          <div class="nav-title">Divisões</div>
+          <div class="nav-title">Cômodos</div>
           ${areas}
           ${this._enConf().devices.length || this._netConf() ? `<div class="nav-title">Dados</div>` : ""}
           ${this._enConf().devices.length ? item("dados:energia", "lightning-bolt-outline", "Energia", this._enNowMeta()) : ""}
@@ -779,8 +796,8 @@
       const h = now.getHours();
       const hi = h < 6 ? "Boa noite" : h < 12 ? "Bom dia" : h < 20 ? "Boa tarde" : "Boa noite";
       const user = ((this._hass.user && this._hass.user.name) || "").split(/\s+/)[0];
-      const date = now.toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" });
-      const time = now.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+      const date = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+      const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
       let title;
       if (this._view === "home") title = `${hi}${user ? ", " + esc(user) : ""}`;
       else if (this._view === "timeline") title = "Timeline";
@@ -788,7 +805,7 @@
       else if (this._view === "dados:internet") title = "Internet";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
-        title = esc(a ? a.name : "Divisão");
+        title = esc(a ? a.name : "Cômodo");
       }
       return `
         <div class="top-left">
@@ -919,7 +936,7 @@
       // Câmeras e cartões embutidos encolhem por instantes quando se religam. No iPhone o Safari não segura a
       // posição do ecrã nessas quedas e a página salta para cima. O espaço do cartão só encolhe se continuar
       // mais pequeno durante alguns segundos.
-      if (!window.ResizeObserver) return;
+      if (!window.ResizeObserver) return null;
       // Elementos "inline" não são medidos pelo ResizeObserver; verifica-se depois de o cartão entrar na página.
       requestAnimationFrame(() => {
         if (el.isConnected && getComputedStyle(el).display === "inline") el.style.display = "block";
@@ -931,7 +948,7 @@
         const box = el.parentElement;
         if (box) box.style.minHeight = h ? `${Math.round(h)}px` : "";
       };
-      new ResizeObserver(() => {
+      const ro = new ResizeObserver(() => {
         if (!el.isConnected) return;
         const h = el.getBoundingClientRect().height;
         if (h >= held) {
@@ -944,7 +961,12 @@
             if (el.isConnected) apply(el.getBoundingClientRect().height);
           }, 8000);
         }
-      }).observe(el);
+      });
+      ro.observe(el);
+      return () => {
+        ro.disconnect();
+        clearTimeout(timer);
+      };
     }
 
     _pruneEmbeds(ekeys) {
@@ -954,6 +976,7 @@
       for (const k of [...this._embeds.keys()]) {
         if (live.has(k.slice(0, k.lastIndexOf(":")))) continue;
         const r = this._embeds.get(k);
+        if (r.stop) r.stop();
         if (r.el) r.el.remove();
         this._embeds.delete(k);
       }
@@ -994,7 +1017,8 @@
             const el = helpers.createCardElement(cfg);
             el.hass = this._hass;
             if (t.card_style) this._styleEmbed(el, t.card_style);
-            this._holdHeight(el);
+            if (rec.stop) rec.stop();
+            rec.stop = this._holdHeight(el);
             el.addEventListener("ll-rebuild", (ev) => {
               ev.stopPropagation();
               el.replaceWith(make());
@@ -1070,11 +1094,11 @@
       const fc = (this._forecast || []).slice(0, t.days || 5);
       const today = fc[0];
       const sun = this._st(this._config.sun);
-      const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "–");
+      const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "–");
       const days = fc
         .map((d, i) => {
           const dd = new Date(d.datetime);
-          const wd = i === 0 ? "Hoje" : dd.toLocaleDateString("pt-PT", { weekday: "short" }).replace(".", "");
+          const wd = i === 0 ? "Hoje" : dd.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
           return `<div class="day"><span class="wd">${esc(wd)}</span>${icon((COND[d.condition] || [, "weather-cloudy"])[1])}
             <span class="hi">${num(d.temperature)}°</span><span class="lo">${num(d.templow)}°</span>
             ${d.precipitation ? `<span class="rain">${num(d.precipitation, 1)} mm</span>` : `<span class="rain"></span>`}</div>`;
@@ -1166,7 +1190,7 @@
       const end = g("end_time");
       const remTxt = rem >= 60 ? `${Math.floor(rem / 60)} h ${Math.round(rem % 60)} min` : `${Math.round(rem)} min`;
       const endTxt =
-        end && !dead(end) ? new Date(end.state).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : null;
+        end && !dead(end) ? new Date(end.state).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
       const temps = [
         ["printer-3d-nozzle-outline", "Bico", g("nozzle_temperature"), g("nozzle_target_temperature")],
         ["radiator", "Base", g("bed_temperature"), g("bed_target_temperature")],
@@ -1301,11 +1325,11 @@
       const ico = { temperature: "thermometer", humidity: "water-percent", power: "flash", energy: "lightning-bolt" }[dc] || "gauge";
       let title, desc;
       if (ams) {
-        title = dc === "humidity" ? "Humidade do filamento" : dc === "temperature" ? "Temperatura do filamento" : this._name(id);
+        title = dc === "humidity" ? "Umidade do filamento" : dc === "temperature" ? "Temperatura do filamento" : this._name(id);
         desc = `AMS${amsN && amsN !== "1" ? " " + amsN : ""}`;
       } else if (dc === "temperature" || dc === "humidity") {
-        title = dc === "temperature" ? "Temperatura ambiente" : "Humidade do ar";
-        desc = `${devName || "Sensor"}${dev.manufacturer ? ` (${dev.manufacturer === "miaomiaoce" ? "termómetro Xiaomi" : dev.manufacturer})` : ""}`;
+        title = dc === "temperature" ? "Temperatura ambiente" : "Umidade do ar";
+        desc = `${devName || "Sensor"}${dev.manufacturer ? ` (${dev.manufacturer === "miaomiaoce" ? "termômetro Xiaomi" : dev.manufacturer})` : ""}`;
       } else if (dc === "power") {
         title = "Consumo neste momento";
         desc = devName || "Tomada";
@@ -1340,10 +1364,10 @@
         if (i.dc === "temperature") {
           if (!filament) [note, lvl] = v < 16 ? ["frio", "cold"] : v > 27 ? ["quente", "warn"] : ["confortável", "ok"];
         } else if (i.dc === "humidity") {
-          if (filament) [note, lvl] = v <= 20 ? ["seco", "ok"] : v <= 40 ? ["aceitável", "mid"] : ["húmido", "warn"];
-          else [note, lvl] = v < 35 ? ["seco", "mid"] : v > 65 ? ["húmido", "warn"] : ["confortável", "ok"];
+          if (filament) [note, lvl] = v <= 20 ? ["seco", "ok"] : v <= 40 ? ["aceitável", "mid"] : ["úmido", "warn"];
+          else [note, lvl] = v < 35 ? ["seco", "mid"] : v > 65 ? ["úmido", "warn"] : ["confortável", "ok"];
         } else if (i.dc === "power") {
-          [note, lvl] = v < 2 ? ["em repouso", ""] : ["a consumir", "ok"];
+          [note, lvl] = v < 2 ? ["em repouso", ""] : ["consumindo", "ok"];
         }
         const shortTitle = i.title.replace(/ neste momento/, "");
         return `<button class="spool gauge ${lvl}" data-action="more-info" data-entity="${esc(id)}" title="${esc(i.title + " · " + i.desc)}">
@@ -1366,13 +1390,13 @@
       const fan = t.fan && this._st(t.fan);
       const pw = t.power ? this._st(t.power) : fan;
       if (!pw || dead(pw)) {
-        return `${this._head(name, "air-purifier", `<span class="chip bad">Sem ligação</span>`)}
-          <div class="muted">O Home Assistant não está a receber dados do purificador.</div>`;
+        return `${this._head(name, "air-purifier", `<span class="chip bad">Sem conexão</span>`)}
+          <div class="muted">O Home Assistant não está recebendo dados do purificador.</div>`;
       }
       const on = pw.state === "on";
       const pm = t.pm25 && this._st(t.pm25);
       const pmv = pm && !dead(pm) ? parseFloat(pm.state) : null;
-      const q = pmv == null ? null : pmv <= 12 ? ["Ar bom", "ok"] : pmv <= 35 ? ["Ar razoável", "mid"] : pmv <= 55 ? ["Ar mau", "bad"] : ["Ar muito mau", "bad"];
+      const q = pmv == null ? null : pmv <= 12 ? ["Ar bom", "ok"] : pmv <= 35 ? ["Ar razoável", "mid"] : pmv <= 55 ? ["Ar ruim", "bad"] : ["Ar muito ruim", "bad"];
       const mode = fan && fan.attributes.preset_mode;
       const MODES = [["Auto", "Auto", "fan-auto"], ["Sleep", "Noite", "weather-night"], ["Favorite", "Favorito", "heart-outline"]];
       const modeBtn = ([v, label, ico]) => `<button class="act sm ${on && mode === v ? "sel" : ""}" data-action="call" data-service="fan.set_preset_mode" data-entity="${esc(t.fan)}" data-data='${JSON.stringify({ preset_mode: v })}'>${icon(ico, "mini")}${label}</button>`;
@@ -1397,7 +1421,7 @@
         ${fan ? `<div class="robo-btns">${MODES.map(modeBtn).join("")}</div>` : ""}
         ${lvv != null && mode === "Favorite" ? `<div class="pur-lv"><span class="muted small">Nível favorito</span>${step(-1)}<b>${num(lvv, 0)}</b><span class="muted small">/ ${lmax}</span>${step(1)}</div>` : ""}
         ${flv != null ? `<div class="muted small">${icon(flv <= 5 ? "air-filter" : "air-filter", "mini")}Filtro: ${num(flv, 0)}%${flv <= 5 ? ` · <b class="q-bad">trocar o filtro</b>` : ""}</div><span class="bar"><i style="width:${Math.min(flv, 100)}%"></i></span>` : ""}
-        <div class="robo-btns">${tog(t.lock, "Bloqueio", "lock-outline")}${tog(t.light, "Luz do ecrã", "lightbulb-outline")}${tog(t.alarm, "Som", "volume-high")}</div>`;
+        <div class="robo-btns">${tog(t.lock, "Bloqueio", "lock-outline")}${tog(t.light, "Luz da tela", "lightbulb-outline")}${tog(t.alarm, "Som", "volume-high")}</div>`;
     }
 
     _tileRobo(t) {
@@ -1407,11 +1431,11 @@
       const live = v && !dead(v);
       if (live) {
         const a = v.attributes;
-        const STATES = { cleaning: "A limpar", docked: "Na base", returning: "A voltar à base", paused: "Em pausa", idle: "Parado", error: "Erro" };
+        const STATES = { cleaning: "Limpando", docked: "Na base", returning: "Voltando à base", paused: "Em pausa", idle: "Parado", error: "Erro" };
         const bs = t.battery && this._st(t.battery);
         const bat = bs && !dead(bs) ? parseFloat(bs.state) : a.battery_level;
         const bin = t.bin_full && this._st(t.bin_full);
-        const STATUS = { Charging: "a carregar", Charged: "carregado", Running: "a limpar", Stuck: "preso", Stopped: "parado", "End Mission": "fim da limpeza", "User Docking": "a voltar à base", "Base Unplugged": "base desligada" };
+        const STATUS = { Charging: "carregando", Charged: "carregado", Running: "limpando", Stuck: "preso", Stopped: "parado", "End Mission": "fim da limpeza", "User Docking": "voltando à base", "Base Unplugged": "base desligada" };
         const cleaning = v.state === "cleaning";
         const btn = (svc, ico, label) => `<button class="act sm" data-action="call" data-service="vacuum.${svc}" data-entity="${esc(t.vacuum)}">${icon(ico, "mini")}${label}</button>`;
         return `
@@ -1429,10 +1453,10 @@
         cls = "mid";
       } else if (tr) {
         line = "Sem Wi-Fi";
-        sub = `Desligado da rede ${this._ago(tr.last_changed)}. Liga-o à base e confirma o Wi-Fi na app da iRobot.`;
+        sub = `Desligado da rede ${this._ago(tr.last_changed)}. Coloque-o na base e confira o Wi-Fi no app da iRobot.`;
         cls = "warn";
       } else {
-        line = "Sem ligação";
+        line = "Sem conexão";
         sub = "Não há dados deste aparelho no Home Assistant.";
         cls = "warn";
       }
@@ -1507,9 +1531,9 @@
       }
       const latV = lat && !dead(lat) ? parseFloat(lat.state) : null;
       const lossV = loss && !dead(loss) ? parseFloat(loss.state) : 0;
-      const q = online === false ? ["bad", "Sem ligação"] : latV === null ? ["", "Sem medição"]
-        : latV < 30 && lossV === 0 ? ["good", "Ligação ótima"] : latV < 80 && lossV < 2 ? ["good", "Ligação boa"]
-        : latV < 150 ? ["warn", "Ligação lenta"] : ["bad", "Ligação muito lenta"];
+      const q = online === false ? ["bad", "Sem conexão"] : latV === null ? ["", "Sem medição"]
+        : latV < 30 && lossV === 0 ? ["good", "Conexão ótima"] : latV < 80 && lossV < 2 ? ["good", "Conexão boa"]
+        : latV < 150 ? ["warn", "Conexão lenta"] : ["bad", "Conexão muito lenta"];
       const hist = this._latHist || [];
       const hv = hist.map((x) => x[1]);
       const span = hist.length ? Math.min(this._latHours, Math.max(1, Math.round((Date.now() - hist[0][0]) / 3600e3))) : 0;
@@ -1533,8 +1557,8 @@
       }).join("");
 
       return `
-        ${this._head(t.title || "Internet", "web", `<span class="head-r">${online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`}<button class="more-btn" data-action="nav" data-view="dados:internet" title="Ver dados da ligação">${icon("chevron-right")}</button></span>`)}
-        <div class="net-hero" data-action="nav" data-view="dados:internet" role="button" title="Ver dados da ligação">
+        ${this._head(t.title || "Internet", "web", `<span class="head-r">${online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`}<button class="more-btn" data-action="nav" data-view="dados:internet" title="Ver dados da conexão">${icon("chevron-right")}</button></span>`)}
+        <div class="net-hero" data-action="nav" data-view="dados:internet" role="button" title="Ver dados da conexão">
           <span class="net-dot ${q[0]}"><i></i></span>
           <div class="net-q"><b>${q[1]}</b><span class="muted small">${latV === null ? "" : lossV > 0 ? `${num(lossV)}% dos pacotes perdidos` : "sem pacotes perdidos"}</span></div>
           <div class="net-lat"><span class="big">${latV === null ? "–" : num(latV)}</span><small>ms<br>latência</small></div>
@@ -1546,8 +1570,8 @@
           ${speed(ul, "upload", "Upload", maxU)}
         </div>
         <div class="net-foot">
-          <span class="muted small">${dl && !dead(dl) ? `Medido ${this._ago(dl.last_updated)}` : "Ainda não medido"}${sp && !dead(sp) ? ` · ping ${num(sp.state)} ms` : ""}${uptTxt ? ` · router ligado há ${uptTxt}` : ""}</span>
-          <button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(t.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "A testar…" : "Testar agora"}</button>
+          <span class="muted small">${dl && !dead(dl) ? `Medido ${this._ago(dl.last_updated)}` : "Ainda não medido"}${sp && !dead(sp) ? ` · ping ${num(sp.state)} ms` : ""}${uptTxt ? ` · roteador ligado há ${uptTxt}` : ""}</span>
+          <button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(t.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "Testando…" : "Testar agora"}</button>
         </div>` : ""}
         ${wifiRows ? `<div class="wifi"><span class="muted small">No Wi-Fi de casa</span><div class="wifi-list">${wifiRows}</div></div>` : ""}`;
     }
@@ -1671,16 +1695,16 @@
       const last = m.tests[m.tests.length - 1];
       const changed = up ? this._ago(up.last_changed) : "";
       return `
-        ${this._head("Ligação", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
+        ${this._head("Conexão", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
         <div class="kpis">
-          ${kpi("Estado", online === null ? "–" : online ? "Online" : "Offline", "", changed ? `${online ? "ligada" : "em baixo"} ${changed}` : "")}
+          ${kpi("Estado", online === null ? "–" : online ? "Online" : "Offline", "", changed ? `${online ? "conectada" : "fora do ar"} ${changed}` : "")}
           ${kpi("Latência agora", lat && !dead(lat) ? num(lat.state, 0) : "–", "ms", m.latAvg !== null ? `média 24 h: ${num(m.latAvg, 0)} ms` : "")}
           ${kpi("Pior latência", m.latMax !== null ? num(m.latMax, 0) : "–", "ms", "últimas 24 h")}
           ${kpi("Perda de pacotes", m.lossAvg !== null ? num(m.lossAvg, 1) : "–", "%", "média 24 h")}
-          ${kpi("Disponibilidade", m.avail !== null ? num(m.avail, m.avail >= 99.9 ? 2 : 1) : "–", "%", `${m.outages.length} ${m.outages.length === 1 ? "queda" : "quedas"} desde ${new Date(m.since).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}`)}
+          ${kpi("Disponibilidade", m.avail !== null ? num(m.avail, m.avail >= 99.9 ? 2 : 1) : "–", "%", `${m.outages.length} ${m.outages.length === 1 ? "queda" : "quedas"} desde ${new Date(m.since).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`)}
           ${kpi("Velocidade", last ? num(last.down, 0) : "–", "Mbit/s", last ? `upload ${num(last.up, 0)} Mbit/s · ${this._ago(new Date(last.t).toISOString())}` : "ainda sem testes")}
         </div>
-        ${upt && !dead(upt) ? `<div class="muted small">Router ligado há ${this._dur(parseFloat(upt.state) * 1000)}</div>` : ""}`;
+        ${upt && !dead(upt) ? `<div class="muted small">Roteador ligado há ${this._dur(parseFloat(upt.state) * 1000)}</div>` : ""}`;
     }
 
     _tileNetLatencia() {
@@ -1690,10 +1714,10 @@
       const first = m.lat24.length ? m.lat24[0][0] : t1 - 864e5;
       const t0 = Math.max(t1 - 864e5, first);
       const hours = (t1 - t0) / 3600e3;
-      const hh = (t) => new Date(t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+      const hh = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
       const chart = this._lineChart([{ pts: m.lat24.filter((p) => p[0] >= t0) }], t0, t1, {
         avg: m.latAvg, unit: "ms", buckets: hours < 6 ? Math.max(12, Math.ceil(hours * 12)) : 48, min: 20,
-        empty: m.loaded ? "Ainda sem medições." : "A carregar…",
+        empty: m.loaded ? "Ainda sem medições." : "Carregando…",
         label: (a, i) => (i % 8 === 0 ? hh(a) : ""),
         tip: (a, b) => {
           const v = m.lat24.filter((p) => p[0] >= a && p[0] < b).map((p) => p[1]);
@@ -1708,12 +1732,12 @@
       this._netLoad();
       const m = this._netModel();
       const rows = m.stats.filter((r) => Number.isFinite(r.mean));
-      if (rows.length < 6) return `${this._head("Latência na semana", "chart-bell-curve")}<p class="muted">O histórico semanal começou hoje (${rows.length} ${rows.length === 1 ? "hora" : "horas"} registadas). O gráfico aparece a partir de 6 horas e fica completo ao fim de 7 dias.</p>`;
+      if (rows.length < 6) return `${this._head("Latência na semana", "chart-bell-curve")}<p class="muted">O histórico semanal começou hoje (${rows.length} ${rows.length === 1 ? "hora" : "horas"} registradas). O gráfico aparece a partir de 6 horas e fica completo ao fim de 7 dias.</p>`;
       const t1 = Date.now(), t0 = t1 - 7 * 864e5;
       const dd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
       const chart = this._lineChart([{ pts: rows.map((r) => [r.start + 1800e3, r.mean]) }], t0, t1, {
         band: rows.map((r) => [r.start + 1800e3, r.min, r.max]), unit: "ms", buckets: 28, min: 20,
-        empty: "O histórico semanal começa hoje e enche-se ao longo da semana.",
+        empty: "O histórico semanal começa hoje e vai se completando ao longo da semana.",
         label: (a, i) => (i % 4 === 0 ? dd(a) : ""),
         tip: (a, b) => {
           const v = rows.filter((r) => r.start >= a && r.start < b);
@@ -1727,13 +1751,13 @@
     _tileNetQuedas() {
       this._netLoad();
       const m = this._netModel();
-      const fmt = (t) => new Date(t).toLocaleString("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      const fmt = (t) => new Date(t).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const list = m.outages.slice().reverse().slice(0, 8).map((o) =>
-        `<div class="out"><span>${icon("wifi-off", "mini")}${esc(fmt(o.start))}</span><b>${o.ongoing ? "a decorrer" : this._dur(o.end - o.start)}</b></div>`).join("");
-      return `${this._head("Quedas da ligação", "lan-disconnect", `<span class="muted small">desde ${esc(new Date(m.since).toLocaleDateString("pt-PT", { day: "numeric", month: "short" }))}</span>`)}
+        `<div class="out"><span>${icon("wifi-off", "mini")}${esc(fmt(o.start))}</span><b>${o.ongoing ? "em andamento" : this._dur(o.end - o.start)}</b></div>`).join("");
+      return `${this._head("Quedas da conexão", "lan-disconnect", `<span class="muted small">desde ${esc(new Date(m.since).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }))}</span>`)}
         ${m.outages.length
           ? `<div class="stat"><span class="big sm">${m.outages.length}</span><span class="muted">${m.outages.length === 1 ? "queda" : "quedas"} · ${this._dur(m.down)} sem internet</span></div><div class="outs">${list}</div>`
-          : `<div class="ok-state">${icon("check-circle-outline")}<span><b>Sem quedas</b><br><span class="muted small">O ping a 1.1.1.1 respondeu sempre.</span></span></div>`}`;
+          : `<div class="ok-state">${icon("check-circle-outline")}<span><b>Sem quedas</b><br><span class="muted small">O ping para 1.1.1.1 respondeu sempre.</span></span></div>`}`;
     }
 
     _tileNetVelocidade() {
@@ -1744,15 +1768,15 @@
       const testing = this._speedTesting && dl && dl.last_updated === this._speedTesting;
       const tests = m.tests.slice().reverse().slice(0, 8);
       const max = Math.max(...m.tests.map((x) => x.down), 1);
-      const fmt = (t) => new Date(t).toLocaleString("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      const fmt = (t) => new Date(t).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const rows = tests.map((x) => `<div class="sp-row" data-tip="${esc(`${fmt(x.t)}\nDownload ${num(x.down, 0)} Mbit/s\nUpload ${x.up === null ? "–" : num(x.up, 0)} Mbit/s${x.ping !== null ? `\nPing ${num(x.ping, 0)} ms` : ""}`)}">
           <span class="muted small">${esc(fmt(x.t))}</span>
           <span class="bar"><i class="s0" style="width:${(x.down / max) * 100}%"></i></span>
           <b>${num(x.down, 0)}</b><span class="muted small">${x.up === null ? "" : `↑ ${num(x.up, 0)}`}</span>
         </div>`).join("");
-      return `${this._head("Testes de velocidade", "speedometer", `<button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(n.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "A testar…" : "Testar agora"}</button>`)}
-        ${rows ? `<div class="sp-head muted small"><span>Quando</span><span>Download (Mbit/s)</span><span></span><span>Upload</span></div><div class="sp-list">${rows}</div>` : `<p class="muted">Ainda sem testes. Carrega em Testar agora.</p>`}
-        <div class="muted small">Os testes só correm quando pedes, para não ocupar a rede.</div>`;
+      return `${this._head("Testes de velocidade", "speedometer", `<button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(n.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "Testando…" : "Testar agora"}</button>`)}
+        ${rows ? `<div class="sp-head muted small"><span>Quando</span><span>Download (Mbit/s)</span><span></span><span>Upload</span></div><div class="sp-list">${rows}</div>` : `<p class="muted">Ainda sem testes. Toque em Testar agora.</p>`}
+        <div class="muted small">Os testes só rodam quando você pede, para não ocupar a rede.</div>`;
     }
 
     _tileNetRede() {
@@ -1767,10 +1791,10 @@
       }).join("");
       return `${this._head("Rede de casa", "router-wireless")}
         <div class="rows">
-          ${upt && !dead(upt) ? `<div class="row"><span class="row-name">Router ligado há</span><span class="row-val">${this._dur(parseFloat(upt.state) * 1000)}</span></div>` : ""}
-          ${wan ? `<div class="row"><span class="row-name">Ligação do router</span><span class="row-val">${wan.state === "on" ? "ativa" : "sem sinal"}</span></div>` : ""}
+          ${upt && !dead(upt) ? `<div class="row"><span class="row-name">Roteador ligado há</span><span class="row-val">${this._dur(parseFloat(upt.state) * 1000)}</span></div>` : ""}
+          ${wan ? `<div class="row"><span class="row-name">Conexão do roteador</span><span class="row-val">${wan.state === "on" ? "ativa" : "sem sinal"}</span></div>` : ""}
         </div>
-        ${rows ? `<div class="muted small">No Wi-Fi de casa</div><div class="rows">${rows}</div>` : `<p class="muted small">Ainda não há telemóveis associados ao Wi-Fi.</p>`}`;
+        ${rows ? `<div class="muted small">No Wi-Fi de casa</div><div class="rows">${rows}</div>` : `<p class="muted small">Ainda não há celulares associados ao Wi-Fi.</p>`}`;
     }
 
     /* ---------- dados: energia ---------- */
@@ -1897,7 +1921,7 @@
     }
 
     _tileEnVazio() {
-      return `${this._head("Energia", "lightning-bolt")}<p class="muted">Junta a opção <code>energy.devices</code> à configuração para ver os consumos.</p>`;
+      return `${this._head("Energia", "lightning-bolt")}<p class="muted">Adicione a opção <code>energy.devices</code> à configuração para ver os consumos.</p>`;
     }
 
     _tileEnResumo() {
@@ -1918,7 +1942,7 @@
         `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
       const avgToday = m.avg ? `${todayT >= m.avg ? "acima" : "abaixo"} da média` : "";
       return `
-        ${this._head("Energia", "lightning-bolt", `<span class="chip">aparelhos monitorizados</span>`)}
+        ${this._head("Energia", "lightning-bolt", `<span class="chip">aparelhos monitorados</span>`)}
         <div class="kpis">
           ${kpi("Agora", nowTotal === null ? "–" : num(nowTotal, 0), "W", m.nowW.map((w, i) => (w === null ? "" : `${esc(c.devices[i].name.split(" ")[0])} ${num(w, 0)} W`)).filter(Boolean).join(" · "))}
           ${kpi("Hoje", this._kwh(todayT), "kWh", [this._money(todayT, c), avgToday].filter(Boolean).join(" · "))}
@@ -1928,7 +1952,7 @@
           ${kpi("Previsão do mês", this._kwh(m.projection, 0), "kWh", m.projection === null ? "" : this._money(m.projection, c) || `ao ritmo atual, ${m.dim} dias`)}
         </div>
         ${cmp ? `<div class="en-cmp">${cmp}</div>` : ""}
-        ${m.loaded ? "" : `<p class="muted small">A carregar o histórico…</p>`}`;
+        ${m.loaded ? "" : `<p class="muted small">Carregando o histórico…</p>`}`;
     }
 
     _ticks(max) {
@@ -1946,7 +1970,7 @@
       const totals = m.series.map((s) => (s.vals ? s.vals.reduce((a, b) => a + b, 0) : 0));
       const ticks = this._ticks(Math.max(...totals, m.avg || 0, 0.1));
       const top = ticks[ticks.length - 1];
-      const fmt = (d) => d.toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
+      const fmt = (d) => d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
       const bars = m.series.map((s, n) => {
         const tot = totals[n];
         const segs = s.vals ? s.vals.map((v, i) => (v > 0 ? `<i class="seg s${i % 4}" style="flex-basis:${(v / top) * 100}%"></i>` : "")).reverse().join("") : "";
@@ -1967,7 +1991,7 @@
       const m = this._enModel();
       const c = m.c;
       const totals = m.profile.map((h) => h.reduce((a, b) => a + b, 0));
-      if (!totals.some((x) => x > 0)) return `${this._head("Perfil por hora", "clock-outline")}<p class="muted">${m.loaded ? "Sem dados de potência." : "A carregar…"}</p>`;
+      if (!totals.some((x) => x > 0)) return `${this._head("Perfil por hora", "clock-outline")}<p class="muted">${m.loaded ? "Sem dados de potência." : "Carregando…"}</p>`;
       const ticks = this._ticks(Math.max(...totals));
       const top = ticks[ticks.length - 1];
       const peak = totals.indexOf(Math.max(...totals));
@@ -2022,14 +2046,14 @@
         const k = this._dayKey(new Date(now.getFullYear(), now.getMonth() - n, 1)).slice(0, 7);
         if (keys.length || byMonth[k]) keys.push(k);
       }
-      if (!keys.length) return `${this._head("Consumo por mês", "calendar-month-outline")}<p class="muted">${m.loaded ? "Sem dados." : "A carregar…"}</p>`;
+      if (!keys.length) return `${this._head("Consumo por mês", "calendar-month-outline")}<p class="muted">${m.loaded ? "Sem dados." : "Carregando…"}</p>`;
       const sum = (a) => a.reduce((x, y) => x + y, 0);
       const totals = keys.map((k) => (byMonth[k] ? sum(byMonth[k]) : 0));
       const full = keys.slice(0, -1).filter((k, i) => totals[i] > 0 && i > 0); // ignora o 1.º mês (pode estar incompleto) e o atual
       const avg = full.length ? sum(full.map((k) => sum(byMonth[k]))) / full.length : null;
       const ticks = this._ticks(Math.max(...totals, m.projection || 0, avg || 0, 1));
       const top = ticks[ticks.length - 1];
-      const label = (k, long) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("pt-PT", long ? { month: "long", year: "numeric" } : { month: "short" }).replace(".", "");
+      const label = (k, long) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("pt-BR", long ? { month: "long", year: "numeric" } : { month: "short" }).replace(".", "");
       const bars = keys.map((k, n) => {
         const v = byMonth[k];
         const cur = k === curKey;
@@ -2046,7 +2070,7 @@
         ${this._head("Consumo por mês", "calendar-month-outline", `<span class="muted small">kWh${m.projection ? " · tracejado = previsão do mês" : ""}</span>`)}
         ${this._enLegend(c)}
         <div class="chart"><div class="plot months">${grid}${avgLine}<div class="cols">${bars}</div></div></div>
-        ${keys.length < 4 ? `<div class="muted small">O histórico começou em ${esc(label(keys[0], true))}; o gráfico enche-se mês a mês.</div>` : ""}`;
+        ${keys.length < 4 ? `<div class="muted small">O histórico começou em ${esc(label(keys[0], true))}; o gráfico vai se completando mês a mês.</div>` : ""}`;
     }
 
     _tileEnAparelho(t) {
@@ -2060,8 +2084,8 @@
       const last = m.series.slice(-14);
       const vals = last.map((s) => (s.vals ? s.vals[d.i] : 0));
       const top = Math.max(...vals, 0.01);
-      const bars = last.map((s, n) => `<div class="col ${n === last.length - 1 ? "today" : ""}" data-tip="${esc(`${s.date.toLocaleDateString("pt-PT", { weekday: "short", day: "numeric", month: "short" })}\n${this._kwh(vals[n])} kWh`)}"><div class="stack"><i class="seg s${d.i % 4}" style="flex-basis:${(vals[n] / top) * 100}%"></i></div></div>`).join("");
-      const state = w === null ? `<span class="chip">sem dados</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">a consumir</span>`;
+      const bars = last.map((s, n) => `<div class="col ${n === last.length - 1 ? "today" : ""}" data-tip="${esc(`${s.date.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}\n${this._kwh(vals[n])} kWh`)}"><div class="stack"><i class="seg s${d.i % 4}" style="flex-basis:${(vals[n] / top) * 100}%"></i></div></div>`).join("");
+      const state = w === null ? `<span class="chip">sem dados</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">consumindo</span>`;
       return `
         ${this._head(d.name, (d.icon || "power-plug-outline").replace(/^mdi:/, ""), state)}
         <div class="stat"><span class="big">${w === null ? "–" : num(w, 0)}<small>W</small></span>
@@ -2116,7 +2140,7 @@
       const stage = g("current_stage");
       const layer = g("current_layer");
       const layers = g("total_layer_count");
-      const hm = (e) => (e && !dead(e) ? new Date(e.state).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : null);
+      const hm = (e) => (e && !dead(e) ? new Date(e.state).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null);
       const remTxt = rem >= 60 ? `${Math.floor(rem / 60)} h ${Math.round(rem % 60)} min` : `${Math.round(rem)} min`;
       const cover = this._st(t.cover || `image.${core}_cover_image`);
       const coverUrl = cover && !dead(cover) && cover.attributes.entity_picture;
@@ -2146,7 +2170,7 @@
       const amsHum = g("ams_1_humidity");
       const amsT = g("ams_1_temperature");
       const hIdx = amsH ? parseInt(amsH.state, 10) : null;
-      const hTxt = hIdx ? (hIdx <= 2 ? "seco" : hIdx === 3 ? "razoável" : hIdx === 4 ? "algo húmido" : "húmido") : "";
+      const hTxt = hIdx ? (hIdx <= 2 ? "seco" : hIdx === 3 ? "razoável" : hIdx === 4 ? "um pouco úmido" : "úmido") : "";
 
       const info = [
         [g("print_weight"), "weight-gram", (s) => `${num(s.state, 1)} g`],
@@ -2224,6 +2248,11 @@
         tl.unsub = c.subscribeMessage(
           (m) => {
             if (m && Array.isArray(m.events)) tl.events.push(...m.events);
+            if (Date.now() - (tl.trimAt || 0) > 60000) {
+              tl.trimAt = Date.now();
+              const cut = Date.now() / 1000 - tl.hours * 3600;
+              if (tl.events.length && tl.events[0].when < cut - 300) tl.events = tl.events.filter((e) => e.when >= cut);
+            }
             tl.loading = false;
             this._schedule();
           },
@@ -2298,27 +2327,32 @@
       if (d === "scene") return "foi ativada";
       if (d === "light") return v === "on" ? "acendeu" : v === "off" ? "apagou" : v;
       if (d === "person") {
-        if (v === "home") return "chegou a casa";
+        if (v === "home") return "chegou em casa";
         if (v === "not_home") return "saiu de casa";
         return `está em ${v}`;
       }
       if (d === "binary_sensor") {
         if (["door", "window", "garage_door", "opening"].includes(dc)) return v === "on" ? "abriu" : "fechou";
-        if (["motion", "occupancy", "presence"].includes(dc)) return v === "on" ? "detetou movimento" : "sem movimento";
+        if (["motion", "occupancy", "presence"].includes(dc)) return v === "on" ? "detectou movimento" : "sem movimento";
         if (dc === "problem") return v === "on" ? "tem um problema" : "sem problemas";
         return v === "on" ? "ativou" : "desativou";
       }
-      if (d === "media_player") return { playing: "a tocar", paused: "em pausa", idle: "parado", off: "desligou", on: "ligou", standby: "em espera", buffering: "a carregar" }[v] || v;
+      if (d === "media_player") return { playing: "tocando", paused: "em pausa", idle: "parado", off: "desligou", on: "ligou", standby: "em espera", buffering: "carregando" }[v] || v;
       if (d === "lock") return v === "locked" ? "trancou" : v === "unlocked" ? "destrancou" : v;
       if (["switch", "fan", "input_boolean", "climate", "humidifier", "siren"].includes(d)) return v === "on" ? "ligou" : v === "off" ? "desligou" : v;
-      if (d === "camera") return v === "recording" ? "a gravar" : v === "streaming" ? "em direto" : v === "idle" ? "em repouso" : v;
+      if (d === "camera") return v === "recording" ? "gravando" : v === "streaming" ? "ao vivo" : v === "idle" ? "em repouso" : v;
       return v || e.message || "";
     }
 
     _tlWho(e) {
       const bits = [];
       if (e.context_user_id) {
-        const p = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === e.context_user_id);
+        if (!this._tlUsers || this._tlUsersFor !== this._hass.states) {
+          this._tlUsersFor = this._hass.states;
+          this._tlUsers = {};
+          for (const id of Object.keys(this._hass.states)) if (id.startsWith("person.")) this._tlUsers[this._st(id).attributes.user_id] = id;
+        }
+        const p = this._tlUsers[e.context_user_id];
         if (p) bits.push(`por ${this._name(p).split(/\s+/)[0]}`);
       }
       if (e.context_event_type === "automation_triggered" || e.context_domain === "automation")
@@ -2350,7 +2384,7 @@
         .concat(Object.entries(TL_CATS).filter(([k]) => counts[k] || tl.cat === k).map(([k, [l, ic]]) =>
           `<button class="pill c-${k} ${tl.cat === k ? "on" : ""}" data-action="tl-cat" data-v="${k}">${icon(ic, "mini")}${l} <b>${counts[k] || 0}</b></button>`))
         .join("");
-      const areaPills = [`<button class="pill ${tl.area === "all" ? "on" : ""}" data-action="tl-area" data-v="all">Todas as divisões</button>`]
+      const areaPills = [`<button class="pill ${tl.area === "all" ? "on" : ""}" data-action="tl-area" data-v="all">Todos os cômodos</button>`]
         .concat(this._areas().map((a) => `<button class="pill ${tl.area === a.area_id ? "on" : ""}" data-action="tl-area" data-v="${esc(a.area_id)}">${esc(a.name)}</button>`))
         .join("");
 
@@ -2363,7 +2397,7 @@
         let head = "";
         if (ds !== lastDay) {
           lastDay = ds;
-          const lbl = ds === today ? "Hoje" : ds === yest ? "Ontem" : dt.toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" });
+          const lbl = ds === today ? "Hoje" : ds === yest ? "Ontem" : dt.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
           head = `<div class="tl-day">${esc(lbl)}</div>`;
         }
         let name = e.name || (e.entity_id && this._name(e.entity_id)) || "";
@@ -2378,14 +2412,14 @@
         }
         const meta = [area && areas[area] ? areas[area].name : null, ...this._tlWho(e)].filter(Boolean);
         return `${head}<button class="tl-row c-${cat}" ${e.entity_id ? `data-action="more-info" data-entity="${esc(e.entity_id)}"` : ""}>
-          <span class="tl-time">${dt.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}</span>
+          <span class="tl-time">${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
           <span class="tl-dot">${icon(TL_CATS[cat][1], "mini")}</span>
           <span class="tl-txt"><b>${esc(name)}</b> ${esc(this._tlText(e))}${meta.length ? `<span class="muted"> · ${esc(meta.join(" · "))}</span>` : ""}</span>
         </button>`;
       }).join("");
 
       const body = tl.loading
-        ? `<p class="muted">A carregar o histórico…</p>`
+        ? `<p class="muted">Carregando o histórico…</p>`
         : tl.error
           ? `<p class="muted">Não foi possível ler o histórico do HA.</p>`
           : rows.length
@@ -2396,7 +2430,7 @@
         <div class="tile tl-filters">
           <div class="tl-frow"><span class="muted">Período</span><div class="pills">${ranges}</div></div>
           <div class="tl-frow"><span class="muted">Tipo</span><div class="pills">${cats}</div></div>
-          <div class="tl-frow"><span class="muted">Divisão</span><div class="pills">${areaPills}</div></div>
+          <div class="tl-frow"><span class="muted">Cômodo</span><div class="pills">${areaPills}</div></div>
         </div>
         <div class="tile">${body}</div>
       </div>`;
