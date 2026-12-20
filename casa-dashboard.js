@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.7.19";
+  const VERSION = "0.7.20";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -3089,6 +3089,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 /* ---- telemóvel ---- */
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content:start; }
+  /* iPhone: vídeo ao vivo das câmeras dentro de camadas com desfoque (backdrop-filter), corte e áreas de
+     rolagem internas faz a página saltar ao rolar. No telemóvel ficam sem desfoque e com uma só área de rolagem. */
+  .app[theme] { --blur:none !important; overflow:visible; overflow-x:clip; }
+  .content { overflow:visible; }
   .app > .fx { grid-area: 1 / 1 / -1 / -1; }
   /* sem a barra do HA, a app do iPhone desenha por baixo do relógio: reserva esse espaço */
   .app[kiosk] .side { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
