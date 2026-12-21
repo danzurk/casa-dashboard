@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.8.3";
+  const VERSION = "0.8.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -108,6 +108,30 @@
       this._root.addEventListener("click", (e) => this._onClick(e));
       this._root.addEventListener("pointerover", (e) => this._tip(e));
       this._root.addEventListener("pointerleave", () => this._tip(null), true);
+      // Slider de brilho: não redesenhar enquanto se arrasta; aplicar ao soltar.
+      const isBr = (e) => e.target && e.target.classList && e.target.classList.contains("lbr");
+      this._root.addEventListener("pointerdown", (e) => { if (isBr(e)) this._sliding = true; });
+      this._root.addEventListener("input", (e) => {
+        if (!isBr(e)) return;
+        this._sliding = true;
+        const lab = e.target.parentElement.querySelector(".l-val");
+        if (lab) lab.textContent = `${e.target.value}%`;
+      });
+      this._root.addEventListener("change", (e) => {
+        if (!isBr(e)) return;
+        const v = Math.max(1, parseInt(e.target.value, 10) || 1);
+        this._hass.callService("light", "turn_on", { entity_id: e.target.dataset.entity, brightness_pct: v });
+        this._endSlide();
+      });
+      const end = () => { if (this._sliding) setTimeout(() => this._endSlide(), 400); };
+      this._root.addEventListener("pointerup", end);
+      this._root.addEventListener("pointercancel", end);
+    }
+
+    _endSlide() {
+      if (!this._sliding) return;
+      this._sliding = false;
+      this._schedule();
     }
 
     setConfig(config) {
@@ -540,6 +564,7 @@
 
     _render() {
       if (!this._hass || !this._app) return;
+      if (this._sliding) return; // retomado em _endSlide
       this._app.setAttribute("theme", this._theme);
       this._kiosk(this._kioskWanted() && this.isConnected);
       this._fetchSeen();
@@ -1292,11 +1317,16 @@
         const on = s.state === "on";
         const dis = s.state === "unavailable";
         const br = on && s.attributes.brightness ? Math.round((s.attributes.brightness / 255) * 100) : null;
-        return `<button class="ltile ${on ? "on" : ""} ${dis ? "dis" : ""}" ${dis ? "disabled" : ""} data-action="toggle" data-entity="${esc(id)}">
-          ${icon(on ? "lightbulb-on" : dis ? "lightbulb-off-outline" : "lightbulb-outline")}
-          <span class="l-name">${esc(this._name(id))}</span>
-          <span class="muted">${dis ? "Indisponível" : on ? (br !== null ? `${br}%` : "Acesa") : "Apagada"}</span>
-        </button>`;
+        const modes = s.attributes.supported_color_modes || [];
+        const dim = !dis && modes.some((m) => m !== "onoff");
+        return `<div class="ltile ${on ? "on" : ""} ${dis ? "dis" : ""}">
+          <button class="lt-btn" ${dis ? "disabled" : ""} data-action="toggle" data-entity="${esc(id)}">
+            ${icon(on ? "lightbulb-on" : dis ? "lightbulb-off-outline" : "lightbulb-outline")}
+            <span class="l-name">${esc(this._name(id))}</span>
+            <span class="muted l-val">${dis ? "Indisponível" : on ? (br !== null ? `${br}%` : "Acesa") : "Apagada"}</span>
+          </button>
+          ${dim ? `<input type="range" class="lbr" min="1" max="100" step="1" value="${on && br ? br : 0}" data-entity="${esc(id)}" aria-label="Brilho de ${esc(this._name(id))}">` : ""}
+        </div>`;
       };
       return `${this._head("Luzes", "lightbulb-group-outline",
         groups.map((g) => `<span class="gsw">${esc(this._name(g))} ${this._switch(g)}</span>`).join(""))}
@@ -3103,7 +3133,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* página de área: luzes */
 .lgrid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:10px; }
-.ltile { display:flex; flex-direction:column; gap:6px; padding:14px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; transition: background .2s; }
+.ltile { display:flex; flex-direction:column; gap:8px; padding:14px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; transition: background .2s; }
+.ltile .lt-btn { display:flex; flex-direction:column; gap:6px; flex:1; }
+.ltile .lbr { width:100%; margin:0; height:22px; accent-color:currentColor; cursor:pointer; touch-action:pan-y; }
+.ltile:not(.on) .lbr { opacity:.55; }
 .ltile ha-icon { --mdc-icon-size:26px; }
 .ltile.on { background:var(--accent); color:var(--accent-text); }
 .ltile.on .muted { color:inherit; opacity:.75; }
