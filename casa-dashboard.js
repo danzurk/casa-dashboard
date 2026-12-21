@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.8.4";
+  const VERSION = "0.9.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -108,6 +108,17 @@
       this._root.addEventListener("click", (e) => this._onClick(e));
       this._root.addEventListener("pointerover", (e) => this._tip(e));
       this._root.addEventListener("pointerleave", () => this._tip(null), true);
+      // Menu lateral do celular: Esc fecha; arrastar para a esquerda fecha.
+      this._root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this._drawerOpen) this._drawer(false); });
+      this._root.addEventListener("touchstart", (e) => {
+        this._swipe = this._drawerOpen && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+      }, { passive: true });
+      this._root.addEventListener("touchend", (e) => {
+        const sw = this._swipe; this._swipe = null;
+        if (!sw || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - sw.x, dy = e.changedTouches[0].clientY - sw.y;
+        if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.5) this._drawer(false);
+      }, { passive: true });
       // Slider de brilho: não redesenhar enquanto se arrasta; aplicar ao soltar.
       const isBr = (e) => e.target && e.target.classList && e.target.classList.contains("lbr");
       this._root.addEventListener("pointerdown", (e) => { if (isBr(e)) this._sliding = true; });
@@ -539,6 +550,8 @@
     _build() {
       this._root.innerHTML = `<style>${CSS}</style>
         <div class="app" lang="pt-BR" theme="${this._theme}">
+          <header class="mbar"></header>
+          <div class="scrim" data-action="drawer"></div>
           <aside class="side"></aside>
           <main class="main">
             <header class="top"></header>
@@ -549,6 +562,7 @@
       this._app = this._root.querySelector(".app");
       this._el = {
         side: this._root.querySelector(".side"),
+        mbar: this._root.querySelector(".mbar"),
         top: this._root.querySelector(".top"),
         content: this._root.querySelector(".content"),
       };
@@ -569,6 +583,7 @@
       this._kiosk(this._kioskWanted() && this.isConnected);
       this._fetchSeen();
       this._put("side", this._renderSide());
+      this._put("mbar", this._renderMbar());
       this._put("top", this._renderTop());
       if (this._view === "timeline") {
         this._tilesKey = null;
@@ -710,6 +725,25 @@
           <div class="themes">${themes}</div>
           <div class="ver">casa-dashboard ${VERSION}</div>
         </div>`;
+    }
+
+    // Celular: barra de cima só com a marca (abre o menu lateral) e o usuário.
+    _renderMbar() {
+      const u = this._hass.user || {};
+      const me = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === u.id);
+      const notif = this._config.notifications === false ? 0 : Object.keys(this._notifs || {}).length;
+      return `
+        <button class="brand mbrand" data-action="drawer" aria-label="Abrir menu">
+          <div class="brand-mark">${icon("home-variant")}</div>
+          <div class="brand-text"><b>${esc(this._config.title)}</b></div>
+          ${icon("menu-down", "mini")}${notif ? `<span class="badge">${notif}</span>` : ""}
+        </button>
+        <button class="muser" data-action="goto" data-path="/profile" title="${esc(u.name || "Perfil")}">${me ? this._avatar(me, "xs") : icon("account-circle-outline", "nav-ico")}</button>`;
+    }
+
+    _drawer(open) {
+      this._drawerOpen = open;
+      if (this._app) this._app.toggleAttribute("drawer", open);
     }
 
     _netNowMeta() {
@@ -2538,7 +2572,11 @@
       if (!el || el.disabled) return;
       const id = el.dataset.entity;
       switch (el.dataset.action) {
+        case "drawer":
+          this._drawer(!this._drawerOpen);
+          break;
         case "nav":
+          this._drawer(false);
           this._view = el.dataset.view;
           this._armed = false;
           this._render();
@@ -2592,9 +2630,11 @@
           break;
         }
         case "goto":
+          this._drawer(false);
           this._navigate(el.dataset.path);
           break;
         case "notifications":
+          this._drawer(false);
           this.dispatchEvent(new CustomEvent("hass-show-notifications", { bubbles: true, composed: true }));
           break;
         case "more-info":
@@ -2724,6 +2764,7 @@ nav { display:flex; flex-direction:column; gap:2px; flex:1; }
 .mini.on { color:var(--on); }
 .nav.active .mini.on { color:inherit; }
 .side-foot { display:flex; flex-direction:column; gap:6px; }
+.mbar, .scrim { display:none; }
 .app[kiosk] { --casa-hh: 0px; }
 .side-foot .nav-title { padding-top:6px; }
 .side-foot .nav { padding:7px 10px; }
@@ -3258,19 +3299,23 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .content { overflow:visible; }
   .app > .fx { grid-area: 1 / 1 / -1 / -1; }
   /* sem a barra do HA, a app do iPhone desenha por baixo do relógio: reserva esse espaço */
-  .app[kiosk] .side { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
-  .side { position:static; max-height:none; flex-direction:row; flex-wrap:wrap; align-items:center; align-content:flex-start; align-self:start; padding:12px; border-right:0; border-bottom:1px solid var(--side-border); }
-  .brand { padding:0; }
-  .brand-text .side-weather { display:none; }
-  nav { flex-direction:row; overflow-x:auto; flex-basis:100%; order:3; gap:6px; }
-  .nav { width:auto; flex:none; }
-  .nav-title, .nav.soon, .ver, .side-foot .nav-title, .nav-meta { display:none; }
-  .side-foot { margin-left:auto; flex:1 1 0; min-width:0; flex-direction:row; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; }
-  .side-foot .nav.fam, .side-foot .nav { padding:5px 6px; }
-  /* temas numa linha própria, a toda a largura, para caberem os três */
-  .side-foot .themes { flex-basis:100%; margin-top:6px; }
-  .side-foot .themes > * { flex:1; text-align:center; }
-  .side-foot .nav .nav-label, .side-foot .fam-st { display:none; }
+  /* barra de cima: marca (abre o menu) + usuário */
+  .mbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; background:var(--side); border-bottom:1px solid var(--side-border); }
+  .app[kiosk] .mbar { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  .mbrand { padding:0; position:relative; }
+  .mbrand .badge { position:absolute; top:-4px; left:30px; }
+  .muser { display:grid; place-items:center; padding:4px; }
+  /* menu lateral que desliza da esquerda */
+  .app { --drawer:#12152a; }
+  .app[theme="pipboy"] { --drawer:#031407; }
+  .side { position:fixed; top:var(--casa-hh, var(--header-height, 56px)); left:0; bottom:0; z-index:30; width:min(300px, 86vw); height:auto; max-height:none;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    transform:translateX(-105%); visibility:hidden; transition: transform .25s ease, visibility 0s linear .25s;
+    overflow-y:auto; overscroll-behavior:contain; }
+  .app:not([theme="vaulttec"]) .side { background: linear-gradient(var(--side), var(--side)), var(--drawer); }
+  .app[drawer] .side { transform:none; visibility:visible; transition: transform .25s ease; box-shadow: 0 0 40px rgba(0,0,0,.5); }
+  .scrim { display:block; position:fixed; inset:var(--casa-hh, var(--header-height, 56px)) 0 0 0; z-index:29; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .25s; }
+  .app[drawer] .scrim { opacity:1; pointer-events:auto; }
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }
