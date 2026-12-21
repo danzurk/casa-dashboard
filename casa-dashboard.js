@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.1";
+  const VERSION = "0.9.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -839,7 +839,7 @@
         <div class="nav-title">Sistema</div>
         ${this._config.notifications === false ? "" : `<button class="nav" data-action="notifications">${icon("bell-outline", "nav-ico")}<span class="nav-label">Notificações</span>${badge(notif)}</button>`}
         ${u.is_admin ? `<button class="nav" data-action="goto" data-path="/config">${icon("cog-outline", "nav-ico")}<span class="nav-label">Configurações</span>${badge(cfg)}</button>` : ""}
-        <button class="nav side-profile" data-action="goto" data-path="/profile">${userIco}<span class="nav-stack"><span class="nav-label">${esc(u.name || "Perfil")}</span>${meWhere}</span></button>`;
+        <button class="nav side-profile" data-action="goto" data-path="/profile">${userIco}<span class="nav-label">${esc(u.name || "Perfil")}</span>${meWhere}</button>`;
     }
 
     /* ---------- cabeçalho ---------- */
@@ -2774,8 +2774,6 @@ nav { display:flex; flex-direction:column; gap:2px; flex:1; }
 .nav.active .mini.on { color:inherit; }
 .side-foot { display:flex; flex-direction:column; gap:6px; }
 .mbar, .scrim { display:none; }
-.nav-stack { display:flex; flex-direction:column; min-width:0; line-height:1.2; }
-.nav-stack .nav-meta { margin-left:0; font-size:.78em; }
 .app[kiosk] { --casa-hh: 0px; }
 .side-foot .nav-title { padding-top:6px; }
 .side-foot .nav { padding:7px 10px; }
