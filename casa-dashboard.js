@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.8.1";
+  const VERSION = "0.8.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1046,6 +1046,7 @@
         internet: this._tileInternet,
         robo: this._tileRobo,
         purificador: this._tilePurificador,
+        controle: this._tileControle,
         en_vazio: this._tileEnVazio,
         en_resumo: this._tileEnResumo,
         en_diario: this._tileEnDiario,
@@ -1391,6 +1392,43 @@
     }
 
     /* ---------- aspirador robô ---------- */
+
+    _tileControle(t) {
+      // Controle remoto virtual: dispara as mesmas automações dos botões físicos.
+      const name = t.name || "Controle";
+      const l = t.light && this._st(t.light);
+      const on = !!l && l.state === "on";
+      const dis = !l || dead(l);
+      const last = t.last && this._st(t.last);
+      const lastV = last && !dead(last) && last.state ? last.state.trim() : "";
+      const eff = on ? (l.attributes.effect || lastV) : lastV;
+      const br = on && l.attributes.brightness ? Math.round((l.attributes.brightness / 255) * 100) : null;
+      let ctx = "";
+      if (t.context) {
+        const h = new Date().getHours();
+        const ks = Object.keys(t.context).map(Number).sort((a, b) => a - b);
+        const k = ks.filter((x) => x <= h).pop();
+        ctx = t.context[String(k == null ? ks[ks.length - 1] : k)] || "";
+      }
+      const btn = (key, label, ico, cls = "") => {
+        const eid = t[key];
+        if (!eid || !this._st(eid)) return "";
+        return `<button class="act ${cls}" data-action="call" data-service="automation.trigger" data-entity="${esc(eid)}" data-data='{"skip_condition":true}'>${icon(ico, "mini")}${label}</button>`;
+      };
+      const hint = on ? (ctx ? `Ligar aplica o efeito do horário: <b>${esc(ctx)}</b>` : "") : eff ? `Ligar volta para <b>${esc(eff)}</b>` : "";
+      return `
+        ${this._head(name, (t.icon || "mdi:remote").replace(/^mdi:/, ""), `<span class="chip ${on ? "on" : dis ? "bad" : ""}">${on ? "Ligado" : dis ? "Sem conexão" : "Desligado"}</span>`)}
+        <div class="ctl-row">
+          <div class="stat"><span class="big sm">${esc(eff || "–")}</span><span class="muted">${on ? `Efeito atual${br != null ? ` · ${br}%` : ""}` : "Último efeito"}</span></div>
+          <div class="robo-btns ctl-btns">
+            ${btn("on", "Ligar", "lightbulb-auto-outline", on ? "" : "sel")}
+            ${btn("prev", "Anterior", "chevron-left")}
+            ${btn("next", "Próximo", "chevron-right")}
+            ${btn("off", "Desligar", "power")}
+          </div>
+        </div>
+        ${hint ? `<div class="muted small">${hint}</div>` : ""}`;
+    }
 
     _tilePurificador(t) {
       // Purificador de ar: ligar, modo, nível favorito, PM2.5 e filtro.
@@ -2510,6 +2548,8 @@
           let extra = {};
           try { extra = el.dataset.data ? JSON.parse(el.dataset.data) : {}; } catch (e) { extra = {}; }
           if (dom && svc) this._hass.callService(dom, svc, { ...(id ? { entity_id: id } : {}), ...extra });
+          el.classList.add("flash");
+          setTimeout(() => el.classList.remove("flash"), 600);
           break;
         }
         case "speedtest": {
@@ -2915,6 +2955,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .robo-btns { display:flex; gap:8px; flex-wrap:wrap; }
 .act.sel { box-shadow: inset 0 0 0 1.5px var(--accent); color:var(--accent); }
 .act.sel:hover { color:var(--accent-text); }
+.ctl-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.ctl-btns .act { align-self:auto; }
 .pur-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .pur-pw { align-self:center; }
 .pur-lv { display:flex; align-items:center; gap:8px; }
@@ -3039,6 +3081,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:84px; justify-content:space-between; transition: transform .15s, background .2s; }
 .fav:hover { transform:translateY(-1px); }
 .fav.on, .fav.flash { background:var(--accent); color:var(--accent-text); }
+.act.flash { background:var(--accent); color:var(--accent-text); }
 .app[theme="pipboy"] .fav.on *, .app[theme="pipboy"] .fav.flash * { text-shadow:none; }
 .fav.dis { opacity:.4; }
 .fav span { font-size:.88em; line-height:1.2; overflow-wrap:anywhere; hyphens:auto; }
