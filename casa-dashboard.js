@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.0";
+  const VERSION = "0.9.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -730,7 +730,7 @@
     // Celular: barra de cima só com a marca (abre o menu lateral) e o usuário.
     _renderMbar() {
       const u = this._hass.user || {};
-      const me = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === u.id);
+      const me = this._mePerson();
       const notif = this._config.notifications === false ? 0 : Object.keys(this._notifs || {}).length;
       return `
         <button class="brand mbrand" data-action="drawer" aria-label="Abrir menu">
@@ -805,7 +805,9 @@
 
     _renderSideFamily() {
       if (this._config.side_family === false) return "";
-      const ppl = this._persons();
+      // O usuário logado aparece só em Sistema (com o status), não em Família.
+      const me = this._config.system === false ? null : this._mePerson();
+      const ppl = this._persons().filter((id) => id !== me);
       if (!ppl.length) return "";
       const rows = ppl.map((id) => {
         const s = this._st(id);
@@ -817,6 +819,11 @@
       return `<div class="nav-title">Família</div>${rows}`;
     }
 
+    _mePerson() {
+      const u = this._hass.user || {};
+      return Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === u.id) || null;
+    }
+
     _renderSystem() {
       if (this._config.system === false) return "";
       const updates = Object.values(this._hass.states).filter((s) => s.entity_id.startsWith("update.") && s.state === "on").length;
@@ -824,13 +831,15 @@
       const notif = Object.keys(this._notifs || {}).length;
       const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
       const u = this._hass.user || {};
-      const me = Object.keys(this._hass.states).find((id) => id.startsWith("person.") && this._st(id).attributes.user_id === u.id);
+      const me = this._mePerson();
       const userIco = me ? this._avatar(me, "xs") : icon("account-circle-outline", "nav-ico");
+      const meSt = me && this._st(me);
+      const meWhere = me ? `<span class="nav-meta fam-st ${meSt.state === "home" ? "home" : ""}">${esc(this._personWhere(me, true))}</span>` : "";
       return `
         <div class="nav-title">Sistema</div>
         ${this._config.notifications === false ? "" : `<button class="nav" data-action="notifications">${icon("bell-outline", "nav-ico")}<span class="nav-label">Notificações</span>${badge(notif)}</button>`}
         ${u.is_admin ? `<button class="nav" data-action="goto" data-path="/config">${icon("cog-outline", "nav-ico")}<span class="nav-label">Configurações</span>${badge(cfg)}</button>` : ""}
-        <button class="nav" data-action="goto" data-path="/profile">${userIco}<span class="nav-label">${esc(u.name || "Perfil")}</span></button>`;
+        <button class="nav side-profile" data-action="goto" data-path="/profile">${userIco}<span class="nav-stack"><span class="nav-label">${esc(u.name || "Perfil")}</span>${meWhere}</span></button>`;
     }
 
     /* ---------- cabeçalho ---------- */
@@ -2765,6 +2774,8 @@ nav { display:flex; flex-direction:column; gap:2px; flex:1; }
 .nav.active .mini.on { color:inherit; }
 .side-foot { display:flex; flex-direction:column; gap:6px; }
 .mbar, .scrim { display:none; }
+.nav-stack { display:flex; flex-direction:column; min-width:0; line-height:1.2; }
+.nav-stack .nav-meta { margin-left:0; font-size:.78em; }
 .app[kiosk] { --casa-hh: 0px; }
 .side-foot .nav-title { padding-top:6px; }
 .side-foot .nav { padding:7px 10px; }
