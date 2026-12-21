@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.8.2";
+  const VERSION = "0.8.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1413,18 +1413,19 @@
       const btn = (key, label, ico, cls = "") => {
         const eid = t[key];
         if (!eid || !this._st(eid)) return "";
-        return `<button class="act ${cls}" data-action="call" data-service="automation.trigger" data-entity="${esc(eid)}" data-data='{"skip_condition":true}'>${icon(ico, "mini")}${label}</button>`;
+        return `<button class="act dp-${key} ${cls}" title="${esc(label)}" data-action="call" data-service="automation.trigger" data-entity="${esc(eid)}" data-data='{"skip_condition":true}'>${icon(ico)}<small>${label}</small></button>`;
       };
       const hint = on ? (ctx ? `Ligar aplica o efeito do horário: <b>${esc(ctx)}</b>` : "") : eff ? `Ligar volta para <b>${esc(eff)}</b>` : "";
       return `
         ${this._head(name, (t.icon || "mdi:remote").replace(/^mdi:/, ""), `<span class="chip ${on ? "on" : dis ? "bad" : ""}">${on ? "Ligado" : dis ? "Sem conexão" : "Desligado"}</span>`)}
         <div class="ctl-row">
           <div class="stat"><span class="big sm">${esc(eff || "–")}</span><span class="muted">${on ? `Efeito atual${br != null ? ` · ${br}%` : ""}` : "Último efeito"}</span></div>
-          <div class="robo-btns ctl-btns">
-            ${btn("on", "Ligar", "lightbulb-auto-outline", on ? "" : "sel")}
+          <div class="dpad">
+            ${btn("on", "Ligar", "chevron-up", on ? "" : "sel")}
             ${btn("prev", "Anterior", "chevron-left")}
+            <span class="dp-mid">${icon(on ? "lightbulb-on" : "lightbulb-outline")}</span>
             ${btn("next", "Próximo", "chevron-right")}
-            ${btn("off", "Desligar", "power")}
+            ${btn("off", "Desligar", "chevron-down")}
           </div>
         </div>
         ${hint ? `<div class="muted small">${hint}</div>` : ""}`;
@@ -2956,7 +2957,12 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .act.sel { box-shadow: inset 0 0 0 1.5px var(--accent); color:var(--accent); }
 .act.sel:hover { color:var(--accent-text); }
 .ctl-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.ctl-btns .act { align-self:auto; }
+.ctl-row .stat { flex:1 1 140px; }
+.dpad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,56px); gap:6px; margin:0 auto; }
+.dpad .act { align-self:stretch; flex-direction:column; justify-content:center; gap:0; padding:4px; line-height:1.1; }
+.dpad .act small { font-size:.7em; }
+.dpad .dp-on { grid-area:1/2; } .dpad .dp-prev { grid-area:2/1; } .dpad .dp-next { grid-area:2/3; } .dpad .dp-off { grid-area:3/2; }
+.dpad .dp-mid { grid-area:2/2; display:flex; align-items:center; justify-content:center; border-radius:50%; background:var(--soft); opacity:.8; }
 .pur-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .pur-pw { align-self:center; }
 .pur-lv { display:flex; align-items:center; gap:8px; }
