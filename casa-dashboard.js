@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.4";
+  const VERSION = "0.9.5";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2474,7 +2474,7 @@
       }
       if (d === "media_player") return { playing: "tocando", paused: "em pausa", idle: "parado", off: "desligou", on: "ligou", standby: "em espera", buffering: "carregando" }[v] || v;
       if (d === "lock") return v === "locked" ? "trancou" : v === "unlocked" ? "destrancou" : v;
-      if (["switch", "fan", "input_boolean", "climate", "humidifier", "siren"].includes(d)) return v === "on" ? "ligou" : v === "off" ? "desligou" : v;
+      if (["switch", "fan", "input_boolean", "climate", "humidifier", "siren", "remote"].includes(d)) return v === "on" ? "ligou" : v === "off" ? "desligou" : v;
       if (d === "camera") return v === "recording" ? "gravando" : v === "streaming" ? "ao vivo" : v === "idle" ? "em repouso" : v;
       return v || e.message || "";
     }
@@ -2501,9 +2501,16 @@
       const areas = (this._hass.areas || {});
       const rows = [];
       const counts = {};
+      // Um aparelho com várias entidades do mesmo nome (media_player + remote, Cast + DLNA…) muda tudo
+      // ao mesmo tempo: mostra uma linha só quando nome e texto se repetem em até 15 s.
+      const lastShown = new Map();
       for (const e of tl.events) {
         const cat = this._tlCat(e);
         if (!cat) continue;
+        const dk = [e.name || this._name(e.entity_id), e.state, e.message].join("|");
+        const prev = lastShown.get(dk);
+        if (prev && prev.id !== e.entity_id && Math.abs(e.when - prev.when) <= 15) continue;
+        lastShown.set(dk, { when: e.when, id: e.entity_id });
         const area = this._areaOf(e.entity_id);
         if (tl.area !== "all" && area !== tl.area) continue;
         counts[cat] = (counts[cat] || 0) + 1;
