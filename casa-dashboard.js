@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.3";
+  const VERSION = "0.9.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -584,6 +584,7 @@
       this._fetchSeen();
       this._put("side", this._renderSide());
       this._put("mbar", this._renderMbar());
+      if (this._view === "timeline" && !this._isAdmin()) this._view = "home";
       this._put("top", this._renderTop());
       if (this._view === "timeline") {
         this._tilesKey = null;
@@ -711,7 +712,7 @@
         </div>
         <nav>
           ${item("home", "view-dashboard-outline", "Início")}
-          ${item("timeline", "timeline-clock-outline", "Timeline")}
+          ${this._isAdmin() ? item("timeline", "timeline-clock-outline", "Timeline") : ""}
           <div class="nav-title">Cômodos</div>
           ${areas}
           ${this._enConf().devices.length || this._netConf() ? `<div class="nav-title">Dados</div>` : ""}
@@ -2348,6 +2349,10 @@
       return this._tlState;
     }
 
+    _isAdmin() {
+      return !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    }
+
     _timelineSub(on) {
       const tl = this._tl();
       if (!on) {
@@ -2361,17 +2366,27 @@
       const c = this._hass && this._hass.connection;
       if (!c) return;
       tl.events = [];
+      tl.seen = new Set();
       tl.loading = true;
       tl.subHours = tl.hours;
       const start = new Date(Date.now() - tl.hours * 3600e3).toISOString();
       try {
         tl.unsub = c.subscribeMessage(
           (m) => {
-            if (m && Array.isArray(m.events)) tl.events.push(...m.events);
+            // Ao reconectar (app em segundo plano, Wi-Fi), o HA reenvia o histórico desde start_time:
+            // sem esta chave os eventos apareciam repetidos.
+            if (m && Array.isArray(m.events)) {
+              for (const e of m.events) {
+                const k = [e.when, e.entity_id, e.state, e.message, e.name, e.context_id].join("|");
+                if (tl.seen.has(k)) continue;
+                tl.seen.add(k);
+                tl.events.push(e);
+              }
+            }
             if (Date.now() - (tl.trimAt || 0) > 60000) {
               tl.trimAt = Date.now();
               const cut = Date.now() / 1000 - tl.hours * 3600;
-              if (tl.events.length && tl.events[0].when < cut - 300) tl.events = tl.events.filter((e) => e.when >= cut);
+              if (tl.events.some((e) => e.when < cut - 300)) tl.events = tl.events.filter((e) => e.when >= cut);
             }
             tl.loading = false;
             this._schedule();
