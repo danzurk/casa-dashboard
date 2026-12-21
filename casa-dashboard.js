@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.2";
+  const VERSION = "0.9.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -2774,6 +2774,8 @@ nav { display:flex; flex-direction:column; gap:2px; flex:1; }
 .nav.active .mini.on { color:inherit; }
 .side-foot { display:flex; flex-direction:column; gap:6px; }
 .mbar, .scrim { display:none; }
+@keyframes casa-drawer-in { from { transform:translateX(-100%); } to { transform:none; } }
+@keyframes casa-fade-in { from { opacity:0; } to { opacity:1; } }
 .app[kiosk] { --casa-hh: 0px; }
 .side-foot .nav-title { padding-top:6px; }
 .side-foot .nav { padding:7px 10px; }
@@ -3317,14 +3319,15 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   /* menu lateral que desliza da esquerda */
   .app { --drawer:#12152a; }
   .app[theme="pipboy"] { --drawer:#031407; }
-  .side { position:fixed; top:var(--casa-hh, var(--header-height, 56px)); left:0; bottom:0; z-index:30; width:min(300px, 86vw); height:auto; max-height:none;
+  /* Fechado, o menu e o fundo escuro não existem na página (display:none): no iPhone, camadas fixas
+     com rolagem própria junto das câmeras ao vivo fazem o Início saltar (ver v0.7.20). */
+  .side { display:none; position:fixed; top:var(--casa-hh, var(--header-height, 56px)); left:0; bottom:0; z-index:30; width:min(300px, 86vw); height:auto; max-height:none;
     padding: calc(18px + env(safe-area-inset-top, 0px)) 14px calc(18px + env(safe-area-inset-bottom, 0px));
-    transform:translateX(-105%); visibility:hidden; transition: transform .25s ease, visibility 0s linear .25s;
-    overflow-y:auto; overscroll-behavior:contain; }
+    overflow-y:auto; overscroll-behavior:contain; box-shadow: 0 0 40px rgba(0,0,0,.5); }
   .app:not([theme="vaulttec"]) .side { background: linear-gradient(var(--side), var(--side)), var(--drawer); }
-  .app[drawer] .side { transform:none; visibility:visible; transition: transform .25s ease; box-shadow: 0 0 40px rgba(0,0,0,.5); }
-  .scrim { display:block; position:fixed; inset:var(--casa-hh, var(--header-height, 56px)) 0 0 0; z-index:29; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .25s; }
-  .app[drawer] .scrim { opacity:1; pointer-events:auto; }
+  .app[drawer] .side { display:flex; animation: casa-drawer-in .22s ease; }
+  .scrim { display:none; position:fixed; inset:var(--casa-hh, var(--header-height, 56px)) 0 0 0; z-index:29; background:rgba(0,0,0,.5); }
+  .app[drawer] .scrim { display:block; animation: casa-fade-in .22s ease; }
   .top { padding:18px 16px 4px; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }
