@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.8.0";
+  const VERSION = "0.8.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -455,13 +455,15 @@
     }
 
     _lights(area) {
-      return Object.values(this._hass.states).filter(
-        (s) =>
-          s.entity_id.startsWith("light.") &&
-          !this._isGroup(s) &&
-          this._visible(s.entity_id) &&
-          (!area || this._areaOf(s.entity_id) === area)
-      );
+      // Mesmas luzes que a página de cada cômodo mostra (sem grupos, ocultas nem as do painel da impressora).
+      const hides = {};
+      return Object.values(this._hass.states).filter((s) => {
+        const id = s.entity_id;
+        if (!id.startsWith("light.") || this._isGroup(s) || !this._visible(id)) return false;
+        const a = this._areaOf(id);
+        if (area && a !== area) return false;
+        return !(hides[a] = hides[a] || this._hideSet(a)).has(id);
+      });
     }
 
     _areas() {
@@ -1263,11 +1265,17 @@
 
     /* ---------- páginas de divisão ---------- */
 
-    _areaIds(area) {
-      const conf = this._config.areas[area] || {};
+    _hideSet(area) {
+      // O que não aparece na página do cômodo (e por isso também não entra nas contagens do menu e do Início).
+      const conf = (area && this._config.areas[area]) || {};
       const hide = new Set([...(this._config.hide_entities || []), ...(conf.hide_entities || [])]);
-      // numa divisão com o painel da impressora, as entidades da impressora ficam só no painel
+      // num cômodo com o painel da impressora, as entidades da impressora ficam só no painel
       if ((conf.tiles || []).some((t) => t.type === "impressora_painel")) this._printerIds().forEach((id) => hide.add(id));
+      return hide;
+    }
+
+    _areaIds(area) {
+      const hide = this._hideSet(area);
       return Object.keys(this._hass.states)
         .filter((id) => this._areaOf(id) === area && this._visible(id) && !hide.has(id))
         .sort((a, b) => this._name(a).localeCompare(this._name(b), "pt"));
