@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.5";
+  const VERSION = "0.9.6";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -85,6 +85,34 @@
     return Number.isFinite(n) ? n.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }) : "–";
   };
   const icon = (name, cls = "") => `<ha-icon class="${cls}" icon="mdi:${esc(name)}"></ha-icon>`;
+  // Atualiza o conteúdo no lugar: só mexe no que mudou. Recriar tudo com innerHTML fazia os ícones e imagens
+  // nascerem vazios, o bloco encolher por um instante e a página se mover sozinha no iPhone.
+  const morph = (el, html) => {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    morphKids(el, t.content);
+  };
+  const morphKids = (o, n) => {
+    const olds = [...o.childNodes], news = [...n.childNodes];
+    news.forEach((b, i) => {
+      const a = olds[i];
+      if (!a) return o.appendChild(b);
+      if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+      if (a.nodeType !== 1) {
+        if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+        return;
+      }
+      if (a.isEqualNode(b)) {
+        if (a.nodeName === "INPUT" && a.value !== b.value) a.value = b.value;
+        return;
+      }
+      for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+      for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+      if (a.nodeName === "INPUT" && a.value !== b.value) a.value = b.value;
+      morphKids(a, b);
+    });
+    olds.slice(news.length).forEach((x) => x.remove());
+  };
   const t2k = (t) => t.type + (t.area ? ":" + t.area : "");
   const dead = (s) => !s || s.state === "unavailable" || s.state === "unknown";
 
@@ -618,7 +646,8 @@
       const oldNav = part === "side" && el.querySelector("nav");
       const keep = oldNav ? { x: oldNav.scrollLeft, y: oldNav.scrollTop, sy: el.scrollTop } : null;
       const hBefore = el.offsetHeight;
-      el.innerHTML = html;
+      if (part === "top" || part === "mbar") morph(el, html);
+      else el.innerHTML = html;
       if (this._config.debug && el.offsetHeight !== hBefore) this._dbg("put", { part, from: hBefore, to: el.offsetHeight });
       if (keep) {
         const nav = el.querySelector("nav");
@@ -982,7 +1011,7 @@
         w.hidden = !body;
         if (body && this._tileHtml[i] !== body) {
           this._tileHtml[i] = body;
-          w.innerHTML = body;
+          morph(w, body);
         }
       });
     }
@@ -2329,7 +2358,7 @@
               ${temp("Bico", "printer-3d-nozzle-outline", g("nozzle_temperature"), g("nozzle_target_temperature"), 300)}
               ${temp("Base", "radiator", g("bed_temperature"), g("bed_target_temperature"), 110)}
             </div>
-            <div class="facts">${fans}</div>
+            <div class="facts pp-fans">${fans}</div>
           </div>
         </div>
         ${trays.length || ext ? `
@@ -2702,7 +2731,7 @@
 * { box-sizing:border-box; }
 button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
 button:disabled { cursor:default; }
-ha-icon { --mdc-icon-size: 22px; display:inline-flex; }
+ha-icon { --mdc-icon-size: 22px; display:inline-flex; width:var(--mdc-icon-size); height:var(--mdc-icon-size); flex:none; }
 ha-icon.mini { --mdc-icon-size: 16px; vertical-align:-3px; margin-right:4px; }
 
 .app {
@@ -2912,12 +2941,16 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .spool .chip { margin-top:4px; }
 .pp-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding-top:10px; border-top:1px solid var(--card-border); }
 .pp-ctrl { display:flex; gap:16px; flex-wrap:wrap; }
+.pp-fans { display:grid; grid-template-columns:repeat(auto-fill, minmax(124px, 1fr)); }
+.pp-fans > span, .pp .gauge-top > * { white-space:nowrap; }
+.pp .gauge-top { flex-wrap:nowrap; font-variant-numeric:tabular-nums; }
+.pp .gauge-top .muted { font-size:.85em; }
 .app[theme="pipboy"] .pp-cover img, .app[theme="pipboy"] .spool-ico { filter: grayscale(100%) brightness(.9) contrast(1.2) sepia(70%) hue-rotate(58deg) saturate(170%); }
 .app[theme="pipboy"] .pp-cover { border:1px solid #00ee00; box-shadow:0 0 15px rgba(0,238,0,.3); }
 .app[theme="vaulttec"] .pp-cover, .app[theme="vaulttec"] .spool { border:2px solid var(--n); background:#ece4cc; }
 .app[theme="vaulttec"] .spool.active { box-shadow:3px 3px 0 var(--n); background:var(--y); }
 .app[theme="vaulttec"] .ams, .app[theme="vaulttec"] .pp-foot { border-top:2px dashed var(--n); }
-@container (max-width: 620px) { .pp { grid-template-columns: 1fr; } .pp-cover { max-width:240px; } }
+@container (max-width: 620px) { .pp { grid-template-columns: 1fr; } .app[theme="pipboy"] .pp .gauges { grid-template-columns:1fr; } .pp-cover { max-width:240px; } }
 
 /* timeline */
 .tl { display:flex; flex-direction:column; gap:var(--gap); }
