@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.6";
+  const VERSION = "0.9.7";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -934,16 +934,17 @@
      */
     _areaTiles(area) {
       const conf = this._config.areas[area] || {};
-      // order: ordem dos blocos da página (tiles = cartões próprios da divisão).
+      // order: ordem dos blocos da página (tiles = cartões próprios da divisão); at: "start" ou "end" fixa um cartão no topo ou no fim.
       const parts = {
-        tiles: (conf.tiles || []).filter((t) => t.at !== "end"),
+        tiles: (conf.tiles || []).filter((t) => t.at !== "end" && t.at !== "start"),
         sensores: [{ type: "area_sensores", area, span: conf.sensors_span || 3 }],
         luzes: [{ type: "area_luzes", area, span: 3 }],
         dispositivos: [{ type: "area_dispositivos", area, span: 3 }],
       };
       const order = conf.order || ["tiles", "sensores", "luzes", "dispositivos"];
       const keys = [...order.filter((k) => parts[k]), ...Object.keys(parts).filter((k) => !order.includes(k))];
-      return [...keys.flatMap((k) => parts[k]), ...(conf.tiles || []).filter((t) => t.at === "end")];
+      const at = (pos) => (conf.tiles || []).filter((t) => t.at === pos);
+      return [...at("start"), ...keys.flatMap((k) => parts[k]), ...at("end")];
     }
 
     _tilesConf() {
