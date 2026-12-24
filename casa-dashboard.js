@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.14.0";
+  const VERSION = "0.14.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -639,11 +639,10 @@
     }
 
     _dial(kind, v) {
-      // Mostrador de ponteiro: term (0 a 40 °C), umid (0 a 100%), watt (0 a 600 W), mbita e mbitb (0 a 100 e 0 a 500 Mbit/s).
-      const [lo, hi, a0, sweep] = { term: [0, 40, -135, 270], umid: [0, 100, -44, 88], watt: [0, 600, -44, 88], mbita: [0, 100, -44, 88], mbitb: [0, 500, -44, 88] }[kind];
+      // Mostrador de ponteiro: temp (-10 a 50 °C), umid (0 a 100%), watt (0 a 600 W), mbita e mbitb (0 a 100 e 0 a 500 Mbit/s).
+      const [lo, hi, a0, sweep] = { temp: [-10, 50, -44, 88], umid: [0, 100, -44, 88], watt: [0, 600, -44, 88], mbita: [0, 100, -44, 88], mbitb: [0, 500, -44, 88] }[kind];
       const f = Math.min(Math.max((v - lo) / (hi - lo), -0.03), 1.03);
-      const vu = kind !== "term";
-      return `<span class="dial ${vu ? "vu" : ""}" aria-hidden="true">${this._pc(`${kind}-base`, "")}${this._pc(vu ? "vu-ponteiro" : "term-ponteiro", "nd", `transform:rotate(${(a0 + f * sweep).toFixed(1)}deg)`)}${vu ? this._pc("vu-tampa", "") : ""}${this._pc("vidro", "gl0")}</span>`;
+      return `<span class="dial" aria-hidden="true">${this._pc(`${kind}-base`, "")}${this._pc("vu-ponteiro", "nd", `transform:rotate(${(a0 + f * sweep).toFixed(1)}deg)`)}${this._pc("vu-tampa", "")}${this._pc("vidro", "gl0")}</span>`;
     }
 
     _knobName(v) {
@@ -1358,7 +1357,7 @@
             ${sun ? `<span>${icon("weather-sunset-up")} ${hm(sun.attributes.next_rising)}</span><span>${icon("weather-sunset-down")} ${hm(sun.attributes.next_setting)}</span>` : ""}
           </div>
         </div>
-        ${this._vt ? `<div class="vd out-d"><div>${this._dial("term", +a.temperature || 0)}<span class="tag">Lá fora <b>${num(a.temperature, 1)}°</b></span></div><div>${this._dial("umid", +a.humidity || 0)}<span class="tag">Umidade <b>${num(a.humidity)}%</b></span></div></div>` : ""}
+        ${this._vt ? `<div class="vd out-d"><div>${this._dial("temp", +a.temperature || 0)}<span class="tag">Lá fora <b>${num(a.temperature, 1)}°</b></span></div><div>${this._dial("umid", +a.humidity || 0)}<span class="tag">Umidade <b>${num(a.humidity)}%</b></span></div></div>` : ""}
         ${days ? `<div class="days">${days}</div>` : ""}`;
     }
 
@@ -1371,7 +1370,7 @@
           const a = (this._hass.areas || {})[area];
           const ts = tid && this._st(tid);
           const hs = hid && this._st(hid);
-          if (this._vt && ts && !dead(ts)) return `<button data-action="more-info" data-entity="${esc(tid)}">${this._dial("term", parseFloat(ts.state))}
+          if (this._vt && ts && !dead(ts)) return `<button data-action="more-info" data-entity="${esc(tid)}">${this._dial("temp", parseFloat(ts.state))}
             <span class="tag">${esc(a ? a.name : area)} <b>${num(ts.state, 1)}°</b></span>${hs && !dead(hs) ? `<span class="muted small">${num(hs.state)}% de umidade</span>` : ""}</button>`;
           return `<button class="row" data-action="more-info" data-entity="${esc(tid || hid)}">
             <span class="row-name">${esc(a ? a.name : area)}</span>
@@ -1619,7 +1618,7 @@
         const i = this._sensorInfo(id);
         return (i.ams || /filamento/i.test(i.title) ? 10 : 0) + (i.ams ? 0 : 0.5) + ({ temperature: 0, humidity: 1, power: 2, energy: 3 }[i.dc] ?? 5);
       };
-      const kindOf = { temperature: "term", humidity: "umid", power: "watt" };
+      const kindOf = { temperature: "temp", humidity: "umid", power: "watt" };
       const gauge = (id) => {
         const s = this._st(id);
         const i = this._sensorInfo(id);
@@ -2518,7 +2517,7 @@
       if (this._vt) return `
         ${this._head(r.name, r.icon, `<span class="chip">${note}</span>`)}
         <div class="rmv">
-          <div>${this._dial("term", v === null ? 0 : v)}<span class="tag"><b>${v === null ? "–" : num(v, 1)} °C</b></span></div>
+          <div>${this._dial("temp", v === null ? -10 : v)}<span class="tag"><b>${v === null ? "–" : num(v, 1)} °C</b></span></div>
           ${h === null ? "" : `<div>${this._dial("umid", h)}<span class="tag"><b>${num(h, 0)}%</b> ${h > 65 ? "úmido" : h < 35 ? "seco" : "ideal"}</span></div>`}
         </div>
         <div class="rmv-t">${trend ? `<span class="delta">${icon(trend[0], "mini")}${trend[1]}</span>` : ""}${min === null ? "" : `<span>de ${num(min, 1)}° a ${num(max, 1)}° ${esc(span)}</span>`}</div>`;
@@ -4412,7 +4411,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .kpi { gap:7px; } .app[theme="vaulttec"] .kpi-l { color:var(--text); font-weight:500; }
 /* mostradores */
 .dial { position:relative; display:block; width:100%; max-width:var(--dw, 190px); aspect-ratio:1; overflow:clip; filter:drop-shadow(3px 6px 4px rgba(0,0,0,.55)); }
-.dial i { position:absolute; inset:0; background:center/100% 100% no-repeat; } .dial .nd { transition:transform .6s cubic-bezier(.3,1.4,.5,1); } .dial.vu .nd { transform-origin:50% 67.1%; } .dial .gl0 { mix-blend-mode:screen; opacity:.7; } .dial.vu .gl0 { inset:8%; }
+.dial i { position:absolute; inset:0; background:center/100% 100% no-repeat; } .dial .nd { transform-origin:50% 67.1%; transition:transform .6s cubic-bezier(.3,1.4,.5,1); } .dial .gl0 { inset:8%; mix-blend-mode:screen; opacity:.7; }
 @media (prefers-reduced-motion: reduce) { .dial .nd { transition:none; } }
 .vd { display:grid; grid-template-columns:repeat(auto-fit, minmax(100px, 1fr)); gap:14px 10px; } .vd.out-d { --dw:150px; margin:auto 0; } .vd > * { display:flex; flex-direction:column; align-items:center; gap:7px; min-width:0; text-align:center; }
 .app[theme="vaulttec"] .gauges:not(.pp .gauges) { grid-template-columns:repeat(auto-fill, minmax(136px, 1fr)); }
