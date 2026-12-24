@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.26.1";
+  const VERSION = "0.26.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -3086,19 +3086,21 @@
 
     _mdMain() {
       const sp = this._mdSpot(), devs = this._mdDevs();
-      const act = devs.filter((x) => x.playing);
-      const hold = [...(sp ? [sp] : []), ...devs].filter((x) => x.media && !x.playing);
-      const pick = (sp && sp.playing && sp) || act.find((x) => x.title) || act[0] || (sp && sp.media && sp) || hold.sort((p, q) => Date.parse(q.s.last_changed) - Date.parse(p.s.last_changed))[0] || null;
-      const isSp = !!pick && pick === sp;
       // O Spotify atualiza mais devagar que o Echo: a capa diz se a caixa está tocando dele, mesmo com o título já trocado.
       // A TV não informa capa nem título: vale o app Spotify aberto nela e o nome igual ao do destino ("LG TV" = "TV LG").
       const words = (v) => String(v || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
       const dest = sp ? words(sp.a.source) : [];
       const isDest = (x) => dest.length > 0 && dest.every((w) => words(`${x.name} ${x.a.friendly_name || ""}`).includes(w));
       const viaSp = (x) => /scdn\.co|spotifycdn/.test(x.a.entity_picture || "") || (/^spotify/i.test(x.a.source || x.a.app_name || "") && isDest(x));
+      // Este bloco é só de música: TV com vídeo fica de fora (aparece no bloco TVs).
+      const music = devs.filter((x) => !x.g.tv || viaSp(x));
+      const act = music.filter((x) => x.playing);
+      const hold = [...(sp ? [sp] : []), ...music].filter((x) => x.media && !x.playing);
+      const pick = (sp && sp.playing && sp) || act.find((x) => x.title) || act[0] || (sp && sp.media && sp) || hold.sort((p, q) => Date.parse(q.s.last_changed) - Date.parse(p.s.last_changed))[0] || null;
+      const isSp = !!pick && pick === sp;
       const same = !pick ? [] : isSp ? devs.filter((x) => x.playing === pick.playing && x.media && viaSp(x)) : pick.title ? devs.filter((x) => x.title === pick.title && x.playing === pick.playing) : [pick];
       const names = same.length ? same.map((x) => x.name).join(", ") : isSp ? pick.a.source || "" : pick ? pick.name : "";
-      return { sp, devs, act, pick, isSp, viaSp, isDest, same, names };
+      return { sp, act, pick, isSp, viaSp, isDest, same, names };
     }
 
     _tileMdCapa() {
@@ -3108,8 +3110,8 @@
     }
 
     _tileMdAgora() {
-      // Um bloco só: o Spotify tem prioridade; sem música nele, mostra a TV ou caixa que estiver tocando.
-      const { sp, devs, act, pick, isSp, viaSp, isDest, same, names } = this._mdMain();
+      // Um bloco só: o Spotify tem prioridade; sem música nele, mostra a caixa que estiver tocando.
+      const { sp, act, pick, isSp, viaSp, isDest, same, names } = this._mdMain();
       const ids = [...new Set([...(isSp && pick.playing ? [pick.s.entity_id] : []), ...act.filter((x) => x.has(x.s, 1) && !(isSp && viaSp(x))).map((x) => x.s.entity_id)])];
       const stop = ids.length > 1 ? `<button class="act sm" data-action="call" data-service="media_player.media_pause" data-data="${esc(JSON.stringify({ entity_id: ids }))}">${icon("pause", "mini")}Pausar tudo</button>` : "";
       const others = act.filter((x) => x !== pick && !same.includes(x) && !(isSp && viaSp(x))).map((x) => `${x.name}${x.title ? `: ${x.title}` : ""}`);
@@ -3119,7 +3121,6 @@
       // O Spotify não muda o volume de alguns aparelhos (TV): usa o do próprio aparelho.
       const volDev = pick && isSp && !pick.vol ? same.find((x) => isDest(x) && (x.vol || x.step)) || pick : pick;
       const vol = volDev ? this._mdVolume(volDev, true, true) : "";
-      const tv = devs.filter((x) => x.g.tv && x.on).map((x) => x.name);
       const info = pick ? `<b class="md-t">${esc(pick.title || this._mdApp(pick) || pick.name)}</b>
           <span>${esc([pick.artist, pick.a.media_album_name !== pick.artist ? pick.a.media_album_name : ""].filter(Boolean).join(" · "))}</span>
           ${!isSp && names && names !== pick.name || (!isSp && pick.title) ? `<span class="muted">Em ${esc(names)}</span>` : ""}
@@ -3127,7 +3128,7 @@
           ${vol}
           <div class="md-ctl">${this._mdTransport(pick)}${where}</div>
           ${others.length ? `<span class="muted small">Também tocando: ${esc(others.join("; "))}</span>` : ""}`
-        : `<b class="md-t">Nada tocando</b><span class="muted">${sp ? "Escolha uma playlist abaixo" : tv.length ? `Ligadas: ${esc(tv.join(", "))}` : "Todas as caixas e TVs estão paradas"}</span>${where}`;
+        : `<b class="md-t">Nada tocando</b><span class="muted">${sp ? "Escolha uma playlist abaixo" : "Todas as caixas estão paradas"}</span>${where}`;
       return `${this._head(!pick || pick.playing ? "Tocando agora" : "Em pausa", "music", stop)}
         <div class="md-hero"><div class="md-info">${info}</div></div>`;
     }
