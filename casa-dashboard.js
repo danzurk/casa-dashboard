@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.19.3";
+  const VERSION = "0.20.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -1190,6 +1190,159 @@
           morph(w, body);
         }
       });
+      this._fit(tiles, view);
+    }
+
+    /* ---------- encaixe automático: linhas sempre cheias e com o mínimo de sobra ---------- */
+
+    _fitLimits(t, w) {
+      // Larguras [mínima, máxima útil] de cada bloco, em px, conforme o que ele tem dentro.
+      const n = (sel) => w.querySelectorAll(sel).length || 1;
+      const range = (min, max) => [min, Math.max(min, max)];
+      switch (t.type) {
+        case "tempo": return [420, 900];
+        case "clima": return range(290, n(".vd > *") * 190);
+        case "cameras": return range(300, n(".slot") * 620);
+        case "internet": return [330, 520];
+        case "luzes": return [250, 520];
+        case "impressora": return [300, 520];
+        case "tomadas": return [300, 440];
+        case "favoritos": return range(250, n(".fav") * 170 + 40);
+        case "controle": return [300, 600];
+        case "purificador": return [270, 560];
+        case "robo": return [320, 760];
+        case "impressora_painel": return [640, 1200];
+        case "area_luzes": return range(w.querySelector(".tile-head .gsw") ? 480 : 250, n(".ltile") * 230 + 40);
+        case "area_sensores": return range(250, n(".gauge") * 230 + 40);
+        case "area_dispositivos": return range(n(".fav") > 1 ? 310 : 250, n(".fav") * 180 + 40);
+        case "en_fluxo": case "net_velocidade": case "net_dias": case "net_caminho": case "te_ano": case "te_casa": return [700, 1400];
+        default: return [320, 1000];
+      }
+    }
+
+    _fitInner(x, px) {
+      // Colunas de dentro do bloco para a largura px: evita um item sozinho na última fila. Devolve quanto os botões podem crescer.
+      const box = x.w.querySelector(x.t.type === "area_sensores" ? ".gauges" : x.t.type === "clima" ? ".vd" : ".favs, .lgrid, .cams");
+      if (!box) return 0;
+      const n = box.children.length;
+      const inner = px - (this._vt ? 70 : 56);
+      if (box.classList.contains("cams")) {
+        const c = Math.max(1, Math.min(x.t.columns || n, 3));
+        const cols = inner / c < 300 ? 1 : c;
+        box.style.setProperty("--cols", cols);
+        return cols;
+      }
+      const fav = box.classList.contains("favs");
+      const min = fav ? 100 : box.classList.contains("lgrid") || x.t.type === "clima" ? 140 : 130;
+      const most = Math.max(1, Math.min(n, Math.floor((inner + 10) / (min + 10))));
+      let cols = most;
+      const gapOf = (c) => Math.ceil(n / c) * c - n;
+      for (let c = most; c >= Math.ceil(most / 2); c--) if (gapOf(c) < gapOf(cols)) cols = c;
+      box.style.setProperty("--fc", cols);
+      box.style.setProperty("--fl", gapOf(cols) + 1);
+      box.style.setProperty("--fr", Math.ceil(n / cols));
+      return fav ? Math.ceil(n / cols) * 80 : 0;
+    }
+
+    _fit(tiles, view) {
+      const content = this._el.content;
+      const grid = content.querySelector(":scope > .grid");
+      if (!grid || !this._tileEls) return;
+      if (!this._fitRO && window.ResizeObserver) {
+        this._fitRO = new ResizeObserver(() => {
+          const w = content.offsetWidth;
+          if (Math.abs(w - (this._fitW || 0)) < 3) return;
+          this._fitW = w;
+          cancelAnimationFrame(this._fitRaf);
+          this._fitRaf = requestAnimationFrame(() => this._fitArgs && this._fit(...this._fitArgs));
+        });
+        this._fitRO.observe(content);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { this._fitKey = null; this._schedule(); });
+      }
+      this._fitArgs = [tiles, view];
+      this._fitW = content.offsetWidth;
+      const vis = tiles.map((t, i) => ({ t, w: this._tileEls[i] })).filter((x) => !x.w.hidden);
+      const lim = vis.map((x) => this._fitLimits(x.t, x.w));
+      // Só recalcula quando muda a página, o tema, a largura ou a quantidade de itens: nunca por causa de um valor novo.
+      const key = [view, this._theme, this._fitW, ...vis.map((x, i) => `${x.t.type}:${lim[i]}`)].join("|");
+      if (this._fitKey === key && this._fitGrid === grid) return;
+      const cs = getComputedStyle(content);
+      const W = this._fitW - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (!(W > 0) || !vis.length) return;
+      this._fitKey = key;
+      this._fitGrid = grid;
+      if (W < 558 || view === "dados:midia" || (grid.classList.contains("g-w") && W >= 1000)) {
+        grid.classList.remove("fit");
+        return;
+      }
+      const U = 12;
+      const top = content.scrollTop;
+      grid.style.minHeight = `${grid.offsetHeight}px`;
+      grid.classList.add("fit", "fit-m");
+      const slots = [...grid.querySelectorAll(".slot")].map((s) => [s, s.style.minHeight]);
+      slots.forEach(([s]) => (s.style.minHeight = ""));
+      const least = lim.map(([min]) => Math.min(U, Math.ceil((min / W) * U - 0.05)));
+      const h = vis.map(() => []);
+      const g = vis.map(() => []); // altura que o bloco consegue ocupar crescendo
+      for (let u = 1; u <= U; u++) {
+        const more = vis.map((x) => {
+          x.w.style.setProperty("--fs", u * 5);
+          return this._fitInner(x, (u * W) / U);
+        });
+        vis.forEach((x, i) => {
+          if (u < least[i]) return;
+          h[i][u] = x.w.offsetHeight;
+          if (x.t.type === "cameras") {
+            // As câmeras demoram a abrir: conta-se logo com o formato 16:9.
+            const lines = Math.ceil(x.w.querySelectorAll(".slot").length / (more[i] || 1));
+            h[i][u] = 80 + lines * ((((u * W) / U - 50) / (more[i] || 1)) * 9) / 16;
+          } else if (x.t.type === "robo") h[i][u] = Math.max(h[i][u], 360);
+          g[i][u] = h[i][u] + (x.t.type === "cameras" ? 0 : more[i]);
+        });
+      }
+      // Melhor divisão de um trecho de blocos seguidos numa linha cheia.
+      const row = (a, b) => {
+        let best = null;
+        const spans = [];
+        const go = (i, left) => {
+          if (i === b) {
+            spans[i - a] = left;
+            if (left < least[i]) return;
+            const H = Math.max(...spans.map((u, k) => h[a + k][u]));
+            let cost = H * W * 0.12;
+            spans.forEach((u, k) => {
+              const px = (u * W) / U;
+              const over = Math.max(0, px - lim[a + k][1]);
+              cost += Math.max(0, H - g[a + k][u]) * px + over * h[a + k][u] * (0.5 + over / lim[a + k][1]);
+            });
+            if (!best || cost < best.cost) best = { cost, spans: spans.slice() };
+            return;
+          }
+          for (let u = least[i]; u < left; u++) {
+            spans[i - a] = u;
+            go(i + 1, left - u);
+          }
+        };
+        go(a, U);
+        return best;
+      };
+      const N = vis.length;
+      const dp = [{ cost: 0, rows: [] }];
+      for (let e = 1; e <= N; e++) {
+        for (let s = Math.max(0, e - 5); s < e; s++) {
+          const r = dp[s] && row(s, e - 1);
+          if (r && (!dp[e] || dp[s].cost + r.cost < dp[e].cost)) dp[e] = { cost: dp[s].cost + r.cost, rows: [...dp[s].rows, ...r.spans] };
+        }
+      }
+      const res = dp[N] ? dp[N].rows : vis.map(() => U);
+      vis.forEach((x, i) => {
+        x.w.style.setProperty("--fs", res[i] * 5);
+        this._fitInner(x, (res[i] * W) / U);
+      });
+      slots.forEach(([s, m]) => (s.style.minHeight = m));
+      grid.classList.remove("fit-m");
+      grid.style.minHeight = "";
+      if (content.scrollTop !== top) content.scrollTop = top;
     }
 
     _styleEmbed(el, css, tries = 0) {
@@ -3882,7 +4035,7 @@
         return `${head}<button class="tl-row c-${cat}" ${e.entity_id ? `data-action="more-info" data-entity="${esc(e.entity_id)}"` : ""}>
           <span class="tl-time">${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
           <span class="tl-dot">${icon(TL_CATS[cat][1], "mini")}</span>
-          <span class="tl-txt"><b>${esc(name)}</b> ${esc(this._tlText(e))}${meta.length ? `<span class="muted"> · ${esc(meta.join(" · "))}</span>` : ""}</span>
+          <span class="tl-txt"><b>${esc(name)}</b> <span>${esc(this._tlText(e))}</span>${meta.length ? `<span class="muted"><i class="tl-sep"> · </i>${esc(meta.join(" · "))}</span>` : ""}</span>
         </button>`;
       }).join("");
 
@@ -4195,6 +4348,25 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .facts ha-icon { --mdc-icon-size:16px; }
 
 .tile[hidden] { display:none; }
+/* encaixe automático (_fit): 60 colunas finas, linhas sempre cheias; o conteúdo cresce para ocupar o bloco */
+.grid.fit { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); grid-auto-flow:row; }
+.grid.fit > .tile { grid-column:span var(--fs, 60); margin:0 calc(var(--gap) / 2); }
+.grid.fit-m { align-items:start; }
+.app[theme] .grid.fit .tile :is(.favs, .lgrid, .gauges):not(.pp *) { grid-template-columns:repeat(var(--fc, 2), minmax(0, 1fr)); }
+.app[theme] .grid.fit .t-clima .vd { grid-template-columns:repeat(var(--fc, 2), minmax(0, 1fr)); }
+.app .fit :is(.favs, .t-clima .vd) > :last-child { grid-column:span var(--fl, 1); }
+.fit:not(.fit-m) :is(.lgrid, .t-area_sensores .gauges) { align-content:space-evenly; }
+.fit .t-luzes .pills { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); grid-auto-rows:minmax(34px, 1fr); max-height:200px; margin:auto 0; } .fit .t-luzes .pill { justify-content:center; }
+.fit:not(.fit-m) :is(.favs, .lgrid, .t-area_sensores .gauges) { flex:1; }
+.fit:not(.fit-m) .favs { grid-auto-rows:minmax(min-content, 1fr); max-height:calc(var(--fr, 1) * 190px); margin:auto 0; }
+.fit:not(.fit-m) .t-clima .vd { flex:1; align-content:space-evenly; }
+.fit:not(.fit-m) .t-luzes .pills { flex:1; align-content:space-evenly; }
+.fit:not(.fit-m) :is(.t-tomadas, .t-clima) .rows { flex:1; justify-content:space-evenly; }
+.fit:not(.fit-m) :is(.t-impressora, .t-purificador, .t-impressora_painel, .t-tempo, .t-internet) { justify-content:space-between; }
+.app .fit .t-cameras .embed.cams { grid-template-columns:repeat(var(--cols, 1), minmax(0, 1fr)); }
+.fit:not(.fit-m) .t-cameras .embed { flex:1; align-content:center; }
+.fit .t-controle .ctl-row { flex:1; }
+.app .fit .pp .gauges { grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); }
 .tile.bare { padding:0; overflow:hidden; }
 /* cartões do HA embutidos */
 .embed {
@@ -4288,6 +4460,12 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="pipboy"] .tl-row, .app[theme="pipboy"] .tl-row * { --cc: var(--accent); }
 .app[theme="pipboy"] .tl-dot { border-radius:0; }
 
+.tl-sep { font-style:normal; white-space:pre; }
+@container (min-width: 1000px) {
+  .tl { display:grid; grid-template-columns:minmax(250px, 300px) minmax(0, 1fr); align-items:start; }
+  .app .tl-filters { position:sticky; top:0; gap:18px; padding-top:24px; } .tl-frow { grid-template-columns:1fr; }
+  .tl-txt { display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap:16px; } .tl-sep { display:none; }
+}
 @container (max-width: 557px) { .tl-frow { grid-template-columns: 1fr; } .tl-row { grid-template-columns: 44px 26px 1fr; } }
 
 /* internet */
@@ -4668,7 +4846,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
   .g-te .um { flex:1; justify-content:space-evenly; } .g-te .um .drop { width:34px; height:44px; } .g-te .um-n { font-size:.95em; } .g-te .um-r.hd, .g-te .um-d small { font-size:.88em; }
   .g-te .ln-plot { height:260px; } .g-te { --dw:230px; } .g-te .rmv { flex:1; align-items:center; } .g-te .rmv .tag { font-size:1.25em; } .g-te .rmv-t { font-size:.95em; }
-  .g-te .rm { flex:1; justify-content:space-evenly; } .g-te .thermo { width:96px; height:195px; } .g-te .rm-c { flex:0 1 auto; } .g-te .rm-c .big { font-size:3em; } .g-te .rm-h .drop { width:64px; height:84px; } .g-te .rm-h b { font-size:1.4em; }
+  .g-te .rm { flex:1; justify-content:space-evenly; } .g-te .thermo { width:96px; height:195px; } .g-te .rm-c { flex:0 1 auto; } .g-te .rm-c .big { font-size:2.5em; } .g-te .rm-h .drop { width:64px; height:84px; } .g-te .rm-h b { font-size:1.4em; }
   /* Energia */
   .g-en .t-en_fluxo { order:0; } .g-en .t-en_destaques { order:1; } .g-en .t-en_aparelho, .g-en .t-en_partilha { order:2; grid-column:span calc(12 / var(--rn)); } .g-en .t-en_impressoes, .g-en .t-en_vazio { grid-column:1 / -1; }
   .g-en .flx { flex:1; } .g-en .ct { flex:1; } .g-en .plot.tiny { height:84px; } .g-en .t-en_aparelho > .muted:last-child { margin-top:auto; }
@@ -4696,6 +4874,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .g-ne .hm.nd i { height:30px; } .app[theme="vaulttec"] .g-ne .hm.nd i { width:min(100%, 27px); } .g-w .ln-plot { height:260px; }
   .g-en .t-en_aparelho .chart { flex:1; display:flex; flex-direction:column; } .g-en .t-en_aparelho .plot.tiny { flex:1; height:auto; min-height:84px; } .g-en .t-en_partilha svg { width:240px; height:240px; }
 }
+@container (min-width: 1500px) and (max-width: 1899px) { .g-te .rm-c .big { font-size:2em; } }
 @container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
 /* cartões largos encolhem quando não há colunas que cheguem */
 @container (max-width: 845px) { .tile.s3 { grid-column: span 2; } }
