@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.19.1";
+  const VERSION = "0.19.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -184,7 +184,8 @@
         this._sliding = true;
         const box = e.target.closest(".ltile, .md-vol") || e.target.parentElement;
         const lab = box.querySelector(".l-val");
-        if (lab) lab.textContent = `${e.target.value}%`;
+        if (lab && lab.classList.contains("kv")) lab.innerHTML = this._pctRead(+e.target.value);
+        else if (lab) lab.textContent = `${e.target.value}%`;
         const kn = box.querySelector(".lk .pc");
         if (kn) kn.style.backgroundImage = `var(--i-${this._knobName(+e.target.value)})`;
       });
@@ -685,9 +686,13 @@
       return `knob-${String(Math.round(v / 10)).padStart(2, "0")}`;
     }
 
+    _pctRead(v) {
+      return `${this._led(String(Math.round(v)))}<span class="pct" aria-hidden="true">%</span>`;
+    }
+
     _knob(val, id, label, vol = false) {
       return `<div class="lk"><input type="range" class="lbr" min="${vol ? 0 : 1}" max="100" step="1" value="${val}" data-entity="${esc(id)}" ${vol ? 'data-vol="1"' : ""} aria-label="${esc(label)}">
-            ${[0, 20, 40, 60, 80, 100].map((x) => { const a = ((-135 + x * 2.7) * Math.PI) / 180; return `<span style="left:${(64 + Math.sin(a) * 52).toFixed(0)}px;top:${(56 - Math.cos(a) * 50).toFixed(0)}px">${x}</span>`; }).join("")}${this._pc(this._knobName(val), "pc")}</div>`;
+            ${[0, 20, 40, 60, 80, 100].map((x) => { const a = ((-135 + x * 2.7) * Math.PI) / 180; return `<span style="left:${(50 + Math.sin(a) * 40.6).toFixed(1)}%;top:${(50 - Math.cos(a) * 44.6).toFixed(1)}%">${x}</span>`; }).join("")}${this._pc(this._knobName(val), "pc")}</div>`;
     }
 
     _knobDown(e) {
@@ -720,7 +725,7 @@
         }
         if (!moved) {
           const r = k.getBoundingClientRect();
-          const a = (Math.atan2(ev.clientX - r.left - 64, r.top + 56 - ev.clientY) * 180) / Math.PI;
+          const a = (Math.atan2(ev.clientX - r.left - r.width / 2, r.top + r.height / 2 - ev.clientY) * 180) / Math.PI;
           set((Math.min(Math.max(a, -135), 135) + 135) / 2.7);
         }
         inp.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1594,7 +1599,7 @@
             <span class="l-name">${esc(this._name(id))}</span>
           </button>
           ${dim ? `${this._knob(val, id, `Brilho de ${this._name(id)}`)}` : ""}
-          <span class="muted l-val">${dis ? "Indisponível" : on ? (br !== null ? `${br}%` : "Acesa") : "Apagada"}</span>
+          ${dim ? `<span class="l-val kv">${this._pctRead(val)}</span>` : `<span class="muted l-val">${dis ? "Indisponível" : on ? "Acesa" : "Apagada"}</span>`}
         </div>`;
         }
         return `<div class="ltile ${on ? "on" : ""} ${dis ? "dis" : ""}">
@@ -2842,7 +2847,7 @@
       if (x.vol) {
         const v = Math.round(x.vol.attributes.volume_level * 100), id = x.vol.entity_id, lab = `Volume de ${x.name}`;
         const val = `<span class="l-val">${v}%</span>`;
-        if (this._vt && !slim) return `<div class="md-vol">${m}${this._knob(v, id, lab, true)}${val}</div>`;
+        if (this._vt && !slim) return `<div class="md-vol kn">${this._knob(v, id, lab, true)}<div class="kn-b">${m}<span class="l-val kv">${this._pctRead(v)}</span></div></div>`;
         return `<div class="md-vol">${m}<input type="range" class="lbr" min="0" max="100" step="1" value="${v}" data-entity="${esc(id)}" data-vol="1" aria-label="${esc(lab)}">${val}</div>`;
       }
       if (x.step && x.on) return `<div class="md-vol">${m}${this._mdBtn("volume-minus", "Diminuir", "media_player.volume_down", x.step.entity_id)}${this._mdBtn("volume-plus", "Aumentar", "media_player.volume_up", x.step.entity_id)}</div>`;
@@ -4588,7 +4593,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .md-in { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; }
 .md-top { display:flex; align-items:center; gap:10px; } .md-id { display:flex; align-items:center; gap:12px; min-width:0; flex:1; } .md-nm { display:flex; flex-direction:column; min-width:0; line-height:1.3; } .md-nm .muted { font-size:.85em; }
 .md-art { position:relative; flex:none; width:52px; height:52px; border-radius:12px; overflow:hidden; background:var(--soft); display:flex; align-items:center; justify-content:center; --mdc-icon-size:28px; } .md-art i { position:absolute; inset:0; background:center/cover no-repeat; }
-.tile.t-md_capa { padding:0; overflow:hidden; position:relative; aspect-ratio:1; min-height:0; } .t-md_capa .md-art { position:absolute; inset:0; width:auto; height:auto; border-radius:inherit; border:0; box-shadow:none; --mdc-icon-size:96px; } .app[theme="vaulttec"] .t-md_capa .md-art { box-shadow:inset 0 0 0 1px #000; } .app[theme="vaulttec"] .t-md_capa { border:7px solid #26241e; }
+.tile.t-md_capa { align-self:stretch; justify-self:stretch; padding:0; overflow:hidden; position:relative; aspect-ratio:1; min-height:0; } .t-md_capa .md-art { position:absolute; inset:0; width:auto; height:auto; border-radius:inherit; border:0; box-shadow:none; --mdc-icon-size:96px; } .app[theme="vaulttec"] .t-md_capa .md-art { box-shadow:inset 0 0 0 1px #000; } .app[theme="vaulttec"] .t-md_capa { border:7px solid #26241e; }
 .md-now { display:flex; flex-direction:column; min-height:2.7em; justify-content:center; line-height:1.35; min-width:0; } .md-now b, .md-now .muted { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .md-tr { display:flex; gap:8px; align-items:center; justify-content:center; } .act.md-b { align-self:auto; justify-content:center; min-width:46px; min-height:44px; } .act.md-b:disabled { opacity:.35; pointer-events:none; } .act.md-play { min-width:68px; --mdc-icon-size:28px; }
 .act.md-pw { flex:none; }
@@ -4597,9 +4602,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .md-pad:not(.open) { display:none; } .md-pad { display:grid; grid-template-columns:repeat(3, 60px); gap:6px; justify-content:center; } .md-pad .act.md-b { min-width:0; min-height:50px; } .md-pad .mp-down { grid-column:2; }
 /* aparelho sozinho na linha: atalhos à esquerda, som no meio, controle direcional sempre aberto à direita */
 @container (min-width:760px) {
-  .md-in { display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 340px) auto; grid-template-areas:"top tr pad" "now vol pad" "apps vol pad"; grid-template-rows:auto auto auto; align-content:center; gap:14px 36px; align-items:center; }
+  .md-in { display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 340px) auto; grid-template-areas:"top tr pad" "now vol pad" "apps vol pad"; grid-template-rows:auto auto 1fr; gap:14px 36px; align-items:center; }
   .md-in > .md-top { grid-area:top; } .md-in > .md-now { grid-area:now; font-size:1.3em; } .md-in > .md-tr { grid-area:tr; } .md-in > .md-vol { grid-area:vol; } .md-in > .md-pad, .md-in > .md-pad:not(.open) { grid-area:pad; display:grid; }
-  .md-in > .md-apps { grid-area:apps; margin:0; align-self:stretch; display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; } .md-in .md-apps .pill { min-height:54px; justify-content:center; font-size:1em; } .md-in .md-apps .md-sel { width:100%; min-height:54px; font-size:1em; } .md-in .md-ctl { display:none; }
+  .md-in > .md-apps { grid-area:apps; margin:0; align-self:center; display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; } .md-in .md-apps .pill { min-height:54px; justify-content:center; font-size:1em; } .md-in .md-apps .md-sel { width:100%; min-height:54px; font-size:1em; } .md-in .md-ctl { display:none; }
   .md-in .act.md-b { min-width:58px; min-height:54px; } .md-in .act.md-play { min-width:96px; }
 }
 .md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-rows { display:flex; flex-direction:column; gap:10px; } .md-r { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--soft); } .md-r .md-id { flex:1 1 170px; } .md-r .md-vol { flex:1 1 230px; } .md-r .md-art { width:44px; height:44px; } .md-r.play .md-art { color:var(--accent); }
@@ -4656,7 +4661,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 /* Páginas de dados em tela larga: cada linha fecha a largura toda, sem sobras */
 @container (min-width: 1000px) {
   .g-w { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-w .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
-  .sp-g { grid-template-columns:repeat(6, minmax(0, 1fr)); } .g-md .t-md_capa { grid-column:span 4; } .g-md .t-md_capa:not([hidden]) + .t-md_agora { grid-column:span 8; } .g-md .t-md_agora, .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
+  .sp-g { grid-template-columns:repeat(6, minmax(0, 1fr)); } .g-md .t-md_capa { grid-column:span 5; } .g-md .t-md_capa:not([hidden]) + .t-md_agora { grid-column:span 7; } .g-md .t-md_agora, .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 6; } .g-te .t-te_comodo { grid-column:span calc(12 / var(--rn)); } .g-te .t-te_conforto { grid-column:span 7; } .g-te .t-te_umidos { grid-column:span 5; } .g-te .t-te_ano { grid-column:span 12; }
   .g-w .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
   .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
@@ -4674,10 +4679,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .g-ne .t-net_quedas .ok-state { flex:1; flex-direction:column; justify-content:center; text-align:center; } .g-ne .t-net_quedas .ok-state > ha-icon { --mdc-icon-size:72px; } .g-ne .t-net_quedas .ok-state b { font-size:1.4em; }
   .g-en .t-en_partilha svg { width:210px; height:210px; } .g-en .t-en_partilha .shares { flex:1; justify-content:space-evenly; }
 }
-@container (min-width: 1000px) and (max-width: 1499px) { .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
+@container (min-width: 1000px) and (max-width: 1499px) { .md-side { flex-basis:236px; padding-left:20px; } .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
 @container (min-width: 1500px) {
   .g-w { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-w .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
-  .sp-g { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-md .t-md_capa { grid-column:span 13; } .g-md .t-md_capa:not([hidden]) + .t-md_agora { grid-column:span 47; } .g-md .t-md_agora, .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
+  .sp-g { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-md .t-md_capa { grid-column:span 15; } .g-md .t-md_capa:not([hidden]) + .t-md_agora { grid-column:span 45; } .g-md .t-md_agora, .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 24; grid-row:span var(--rl); } .g-te .t-te_comodo { grid-column:span calc(36 / var(--rn)); } .g-te .t-te_destaques { grid-column:span 36; order:2; } .g-te .t-te_comodo { order:1; }
   .g-te .t-te_conforto { grid-column:span 20; } .g-te .t-te_umidos { grid-column:span 14; } .g-te .t-te_ano { grid-column:span 26; }
   :is(.g-te, .g-en) .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }
@@ -4865,8 +4870,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .l-name { padding:5px 18px 6px; border-image-width:0 17px; font-size:.86em; }
 .app[theme="vaulttec"] .ltile .muted, .app[theme="vaulttec"] .ltile.on .muted { color:inherit; opacity:1; }
 .pc { display:block; background:center/100% 100% no-repeat; } .pc.lamp { width:38px; height:38px; } .ltile.on .pc.lamp { filter:drop-shadow(0 0 8px rgba(255,165,50,.95)); } .pc.chave { width:74px; height:111px; filter:drop-shadow(2px 4px 3px rgba(0,0,0,.55)); }
-.lk { position:relative; width:128px; height:112px; cursor:pointer; touch-action:pan-y; } .lk input { position:absolute; inset:0; opacity:0; pointer-events:none; } .lk .pc { position:absolute; left:24px; top:16px; width:80px; height:80px; pointer-events:none; filter:drop-shadow(3px 5px 4px rgba(0,0,0,.6)); }
-.lk span { position:absolute; font-size:11.5px; line-height:1; transform:translate(-50%, -50%); pointer-events:none; }
+.lk { position:relative; flex:none; width:var(--kw, 150px); aspect-ratio:128/112; cursor:pointer; touch-action:pan-y; } .lk input { position:absolute; inset:0; opacity:0; pointer-events:none; } .lk .pc { position:absolute; left:18.75%; top:14.3%; width:62.5%; height:71.4%; pointer-events:none; filter:drop-shadow(3px 5px 4px rgba(0,0,0,.6)); }
+.md-vol.kn { flex-direction:column; gap:8px; } .kn-b { display:flex; align-items:center; justify-content:center; gap:16px; } .md-side .md-vol.kn { align-self:center; --kw:200px; } .md-p .md-vol.kn { --kw:176px; }
+.l-val.kv { display:inline-flex; align-items:center; gap:7px; min-width:0; font-size:28px; line-height:1; } .kv .pct { font-size:19px; font-weight:600; font-family:var(--font-head); color:var(--text); }
+.lk span { position:absolute; font-size:clamp(11.5px, calc(var(--kw, 150px) * .075), 14px); line-height:1; transform:translate(-50%, -50%); pointer-events:none; }
 /* luzes-piloto e barras */
 .app[theme="vaulttec"] .net-dot { width:34px; height:34px; } .app[theme="vaulttec"] .net-dot::after { display:none; } .app[theme="vaulttec"] .net-dot i { width:34px; height:34px; border-radius:0; background:var(--i-lamp-ambar-off, none) center/100% 100%; } .app[theme="vaulttec"] .net-dot.good i { background:var(--i-lamp-verde-on, none) center/100% 100%; } .app[theme="vaulttec"] .net-dot.warn i { background:var(--i-lamp-ambar-on, none) center/100% 100%; } .app[theme="vaulttec"] .net-dot.bad i { background:var(--i-lamp-vermelha-on, none) center/100% 100%; }
 .app[theme="vaulttec"] .bar, .app[theme="vaulttec"] .bar.thin, .app[theme="vaulttec"] .bar.big { height:16px; padding:4px; border-radius:3px; background:#0d0b09; box-shadow:inset 0 2px 4px #000, 0 1px 0 rgba(255,255,255,.3); display:block; font-size:1em; }
