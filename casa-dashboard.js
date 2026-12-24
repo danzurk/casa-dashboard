@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.13.0";
+  const VERSION = "0.14.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -639,8 +639,8 @@
     }
 
     _dial(kind, v) {
-      // Mostrador de ponteiro: term (0 a 40 °C), umid (0 a 100%) ou watt (0 a 600 W).
-      const [lo, hi, a0, sweep] = { term: [0, 40, -135, 270], umid: [0, 100, -44, 88], watt: [0, 600, -44, 88] }[kind];
+      // Mostrador de ponteiro: term (0 a 40 °C), umid (0 a 100%), watt (0 a 600 W), mbita e mbitb (0 a 100 e 0 a 500 Mbit/s).
+      const [lo, hi, a0, sweep] = { term: [0, 40, -135, 270], umid: [0, 100, -44, 88], watt: [0, 600, -44, 88], mbita: [0, 100, -44, 88], mbitb: [0, 500, -44, 88] }[kind];
       const f = Math.min(Math.max((v - lo) / (hi - lo), -0.03), 1.03);
       const vu = kind !== "term";
       return `<span class="dial ${vu ? "vu" : ""}" aria-hidden="true">${this._pc(`${kind}-base`, "")}${this._pc(vu ? "vu-ponteiro" : "term-ponteiro", "nd", `transform:rotate(${(a0 + f * sweep).toFixed(1)}deg)`)}${vu ? this._pc("vu-tampa", "") : ""}${this._pc("vidro", "gl0")}</span>`;
@@ -1281,7 +1281,9 @@
         en_partilha: this._tileEnPartilha,
         en_aparelho: this._tileEnAparelho,
         en_mensal: this._tileEnMensal,
-        net_resumo: this._tileNetResumo,
+        net_caminho: this._tileNetCaminho,
+        net_destaques: this._tileNetDestaques,
+        net_dias: this._tileNetDias,
         net_latencia: this._tileNetLatencia,
         net_semana: this._tileNetSemana,
         net_quedas: this._tileNetQuedas,
@@ -1910,12 +1912,14 @@
 
     _netTiles() {
       return [
-        { type: "net_resumo", span: 3 },
+        { type: "net_caminho", span: 3 },
+        { type: "net_destaques", span: 3 },
+        { type: "net_velocidade", span: 3 },
+        { type: "net_dias", span: 3 },
         { type: "net_latencia", span: 3 },
         { type: "net_semana", span: 2 },
         { type: "net_quedas", span: 1 },
-        { type: "net_velocidade", span: 2 },
-        { type: "net_rede", span: 1 },
+        ...(((this._netConf() || {}).wifi || []).length ? [{ type: "net_rede", span: 1 }] : []),
       ];
     }
 
@@ -1926,11 +1930,11 @@
       if (this._netAt && Date.now() - this._netAt < 5 * 60000) return;
       this._netAt = Date.now();
       const now = Date.now();
-      const ids = [n.status, n.download, n.upload, n.speed_ping].filter(Boolean);
+      const ids = [n.status, n.loss, n.download, n.upload, n.speed_ping].filter(Boolean);
       const hist = (ents, ms) => this._hass.callWS({ type: "history/history_during_period", start_time: new Date(now - ms).toISOString(),
         entity_ids: ents, minimal_response: true, no_attributes: true, significant_changes_only: false });
       Promise.all([
-        n.latency ? hist([n.latency, n.loss].filter(Boolean), 864e5) : Promise.resolve({}),
+        n.latency ? hist([n.latency], 864e5) : Promise.resolve({}),
         ids.length ? hist(ids, 10 * 864e5) : Promise.resolve({}),
         n.latency ? this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(now - 7 * 864e5).toISOString(),
           statistic_ids: [n.latency], period: "hour", types: ["mean", "min", "max"] }) : Promise.resolve({}),
@@ -1945,7 +1949,10 @@
       const d = this._netData || { h24: {}, h10: {}, stats: [] };
       const pts = (rows) => (rows || []).map((x) => [x.lu * 1000, parseFloat(x.s)]).filter((x) => Number.isFinite(x[1]));
       const lat24 = pts(d.h24[n.latency]);
-      const loss24 = pts(d.h24[n.loss]);
+      // O sensor de perda só muda de vez em quando: a média pesa quanto tempo cada valor durou.
+      const lossAll = pts(d.h10[n.loss]), day = Date.now() - 864e5;
+      const wl = lossAll.map((x, i) => [x[1], (i + 1 < lossAll.length ? lossAll[i + 1][0] : Date.now()) - Math.max(x[0], day)]).filter((x) => x[1] > 0);
+      const lossSum = wl.reduce((a, x) => a + x[1], 0);
       const avg = (a) => (a.length ? a.reduce((x, y) => x + y[1], 0) / a.length : null);
       // Quedas: períodos em que o ping falhou (estado "off"). "unavailable" é o HA a reiniciar, não conta.
       const st = d.h10[n.status] || [];
@@ -1967,8 +1974,8 @@
         };
         return { t, down: v, up: near(n.upload), ping: near(n.speed_ping) };
       });
-      return { n, lat24, loss24, latAvg: avg(lat24), latMax: lat24.length ? Math.max(...lat24.map((x) => x[1])) : null,
-        lossAvg: avg(loss24), outages, since, down, avail, tests, stats: d.stats, loaded: !!this._netData };
+      return { n, lat24, lossAll, latAvg: avg(lat24), latMax: lat24.length ? Math.max(...lat24.map((x) => x[1])) : null,
+        lossAvg: lossSum ? wl.reduce((a, x) => a + x[0] * x[1], 0) / lossSum : null, outages, since, down, avail, tests, stats: d.stats, loaded: !!this._netData };
     }
 
     _dur(ms) {
@@ -1977,7 +1984,7 @@
       const m = Math.round(s / 60);
       if (m < 60) return `${m} min`;
       const h = Math.floor(m / 60);
-      return h < 24 ? `${h} h ${m % 60} min` : `${Math.floor(h / 24)} d ${h % 24} h`;
+      return h < 24 ? `${h} h${m % 60 ? ` ${m % 60} min` : ""}` : `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ""}`;
     }
 
     _lineChart(series, t0, t1, opts = {}) {
@@ -2018,29 +2025,172 @@
         <div class="cols">${cols}</div></div></div>`;
     }
 
-    _tileNetResumo() {
+    _netLosses(m) {
+      // Momentos com perda de pacotes: do primeiro valor acima de zero até voltar a zero.
+      const out = [];
+      let cur = null;
+      m.lossAll.forEach(([t, v]) => {
+        if (v > 0) {
+          cur = cur || { a: t, max: 0 };
+          cur.max = Math.max(cur.max, v);
+        } else if (cur) {
+          out.push({ ...cur, b: t });
+          cur = null;
+        }
+      });
+      if (cur) out.push({ ...cur, b: Date.now() });
+      return out;
+    }
+
+    _when(t) {
+      const d = new Date(t);
+      return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]} ${d.getDate()}, ${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    _tileNetCaminho() {
+      // Casa, roteador e internet: os pacotes andam mais devagar quando a latência sobe; o fio parte quando cai.
       this._netLoad();
       const m = this._netModel();
       const n = m.n;
       const up = n.status && this._st(n.status);
-      const online = up ? up.state === "on" : null;
-      const lat = n.latency && this._st(n.latency);
-      const upt = n.uptime && this._st(n.uptime);
-      const kpi = (label, val, unit, sub = "") =>
-        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
-      const last = m.tests[m.tests.length - 1];
-      const changed = up ? this._ago(up.last_changed) : "";
+      const online = up && !dead(up) ? up.state === "on" : null;
+      const ls = n.latency && this._st(n.latency);
+      const lat = ls && !dead(ls) ? parseFloat(ls.state) : null;
+      const us = n.uptime && this._st(n.uptime);
+      const upt = us && !dead(us) ? parseFloat(us.state) * 1000 : null;
+      const node = (ico, name, sub, cls = "on") => `<div class="cm-n ${cls}"><span class="fx-node">${icon(ico)}</span><b>${name}</b><span class="muted small">${sub}</span></div>`;
+      const wire = (cls, v) => `<span class="cm-w ${cls}" style="--v:${v}s"><span class="fx-wire"><i></i></span>${cls === "bad" ? icon("close-thick") : ""}</span>`;
+      const since = new Date(m.since).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      const kpi = (label, val, unit, sub) =>
+        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span><span class="kpi-s muted">${sub}</span></div>`;
       return `
-        ${this._head("Conexão", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
-        <div class="kpis">
-          ${kpi("Estado", online === null ? "–" : online ? "Online" : "Offline", "", changed ? `${online ? "conectada" : "fora do ar"} ${changed}` : "")}
-          ${kpi("Latência agora", lat && !dead(lat) ? num(lat.state, 0) : "–", "ms", m.latAvg !== null ? `média 24 h: ${num(m.latAvg, 0)} ms` : "")}
-          ${kpi("Pior latência", m.latMax !== null ? num(m.latMax, 0) : "–", "ms", "últimas 24 h")}
-          ${kpi("Perda de pacotes", m.lossAvg !== null ? num(m.lossAvg, 1) : "–", "%", "média 24 h")}
-          ${kpi("Disponibilidade", m.avail !== null ? num(m.avail, m.avail >= 99.9 ? 2 : 1) : "–", "%", `${m.outages.length} ${m.outages.length === 1 ? "queda" : "quedas"} desde ${new Date(m.since).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}`)}
-          ${kpi("Velocidade", last ? num(last.down, 0) : "–", "Mbit/s", last ? `upload ${num(last.up, 0)} Mbit/s · ${this._ago(new Date(last.t).toISOString())}` : "ainda sem testes")}
+        ${this._head("Caminho até a internet", "web", online === null ? "" : `<span class="chip ${online ? "on" : "bad"}">${online ? "Online" : "Offline"}</span>`)}
+        <div class="cm">
+          ${node("home-outline", "Casa", "rede local")}${wire("on", 1)}
+          ${node("router-wireless", "Roteador", upt === null ? "sem dados" : `ligado há ${this._dur(upt)}`)}
+          ${wire(online === null ? "" : online ? "on" : "bad", lat === null || lat < 25 ? 0.7 : lat < 80 ? 1.4 : 2.8)}
+          ${node("earth", "Internet", online === null ? "sem dados" : online ? (lat === null ? "respondendo" : `responde em ${num(lat, 0)} ms`) : `fora do ar ${this._ago(up.last_changed)}`, online ? "on" : online === null ? "" : "bad")}
         </div>
-        ${upt && !dead(upt) ? `<div class="muted small">Roteador ligado há ${this._dur(parseFloat(upt.state) * 1000)}</div>` : ""}`;
+        <div class="kpis">
+          ${kpi("Disponibilidade", m.loaded && m.avail !== null ? num(m.avail, !m.outages.length ? 0 : m.avail >= 99 ? 2 : 1) : "–", "%", `desde ${since}`)}
+          ${kpi("Latência média", m.latAvg === null ? "–" : num(m.latAvg, 0), "ms", "últimas 24 h")}
+          ${kpi("Perda de pacotes", m.lossAvg === null ? "–" : num(m.lossAvg, m.lossAvg ? 2 : 0), "%", "últimas 24 h")}
+        </div>
+        ${m.loaded ? "" : `<p class="muted small">Carregando o histórico…</p>`}`;
+    }
+
+    _tileNetDestaques() {
+      this._netLoad();
+      const m = this._netModel();
+      const head = this._head("Destaques", "creation-outline");
+      if (!m.loaded) return `${head}<p class="muted small">Carregando o histórico…</p>`;
+      const out = [];
+      const since = new Date(m.since).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      if (m.avail !== null) {
+        const k = m.outages.length;
+        out.push({ ico: k ? "lan-disconnect" : "shield-check-outline", lvl: !k ? "ok" : m.avail < 99 ? "bad" : "warn", big: `${num(m.avail, !k ? 0 : m.avail >= 99 ? 2 : 1)}%`, t: "do tempo com internet",
+          s: k ? `${k} ${k === 1 ? "queda" : "quedas"} desde ${since}, ${this._dur(m.down)} no total.` : `Nenhuma queda desde ${since}.` });
+      }
+      const v = m.lat24.map((x) => x[1]).sort((a, b) => a - b);
+      const med = v.length ? v[Math.floor(v.length / 2)] : null;
+      if (v.length >= 30) {
+        const p = v[Math.floor(v.length * 0.95)];
+        out.push({ ico: "speedometer", lvl: p < 40 ? "ok" : p > 100 ? "warn" : "", big: `${num(med, 0)} ms`, t: "é o tempo de resposta típico",
+          s: `Em 24 h, 95% das respostas em até ${num(p, 0)} ms: ${p < 40 ? "ótimo para jogos e chamadas" : p <= 100 ? "bom para chamadas de vídeo" : "chamadas podem travar"}.` });
+      }
+      const st = m.stats.filter((r) => Number.isFinite(r.max));
+      if (st.length >= 6) {
+        const w = st.reduce((a, b) => (b.max > a.max ? b : a)), base = st.map((r) => r.mean).sort((a, b) => a - b)[Math.floor(st.length / 2)];
+        const d = new Date(w.start);
+        out.push({ ico: "timer-alert-outline", lvl: "", big: `${num(w.max, 0)} ms`, t: `foi a pior resposta: ${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]} ${d.getDate()}, entre ${d.getHours()}h e ${(d.getHours() + 1) % 24}h`, s: `${num(w.max / base, 0)} vezes o normal, na última semana.` });
+      }
+      if (m.n.loss) {
+        const L = this._netLosses(m), top = L.length ? L.reduce((a, b) => (b.max > a.max ? b : a)) : null;
+        out.push(top
+          ? { ico: "package-variant-remove", lvl: L.length > 5 || top.b - top.a > 6e5 ? "warn" : "", big: String(L.length), t: `${L.length === 1 ? "momento" : "momentos"} com perda de pacotes`, s: `O maior: ${num(top.max, 0)}%, ${this._when(top.a)}. No total, ${this._dur(L.reduce((a, x) => a + x.b - x.a, 0))}.` }
+          : { ico: "package-variant-closed-check", lvl: "ok", big: "0", t: "momentos com perda de pacotes", s: `Desde ${since}.` });
+      }
+      return out.length ? `${head}
+        <div class="ins">${out.map((x) => `<div class="in ${x.lvl}"><span class="in-i">${icon(x.ico)}</span><b>${esc(x.big)}</b><span class="in-t">${esc(x.t)}</span><span class="muted small">${esc(x.s)}</span></div>`).join("")}</div>` : null;
+    }
+
+    _speedDial(v, best, label) {
+      // Velocímetro de meia volta; no Vault-Tec, mostrador de ponteiro até 100 ou 500 Mbit/s.
+      const top = [100, 250, 500, 1000, 2500, 5000, 10000].find((x) => x >= Math.max(v, best) * 1.05) || Math.max(v, best);
+      const tag = `<span class="${this._vt ? "tag" : "sv-l"}">${label} <b>${num(v, 0)}${this._vt ? " Mbit/s" : ""}</b></span>`;
+      if (this._vt && top <= 500) return `<div class="sv-d">${this._dial(top <= 100 ? "mbita" : "mbitb", v)}${tag}</div>`;
+      const f = Math.min(v / top, 1), a = Math.PI * (1 - f);
+      const P = (r, k) => `${(Math.cos(k) * r).toFixed(1)} ${(-Math.sin(k) * r).toFixed(1)}`;
+      const marks = [0, 0.25, 0.5, 0.75, 1].map((k) => { const [x, y] = P(66, Math.PI * (1 - k)).split(" "); return `<text class="sv-m" x="${x}" y="${+y + 3}">${num(top * k, 0)}</text>`; }).join("");
+      return `<div class="sv-d"><svg viewBox="-106 -104 212 128" role="img" aria-label="${esc(`${label}: ${num(v, 0)} Mbit/s`)}">
+        <path class="sv-bg" pathLength="100" d="M-92 0A92 92 0 0 1 92 0"/><path class="sv-on" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 200" d="M-92 0A92 92 0 0 1 92 0"/>${marks}
+        <path class="sv-n" d="M${P(7, a + Math.PI / 2)}L${P(54, a)}L${P(7, a - Math.PI / 2)}Z"/><circle class="sv-c" r="7"/><text class="sv-v" y="23">${this._vt ? "" : "Mbit/s"}</text></svg>${tag}</div>`;
+    }
+
+    _tileNetVelocidade() {
+      this._netLoad();
+      const m = this._netModel();
+      const n = m.n;
+      const dl = n.download && this._st(n.download);
+      const testing = this._speedTesting && dl && dl.last_updated === this._speedTesting;
+      const head = this._head("Velocidade", "speedometer", `<button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(n.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "Testando…" : "Testar agora"}</button>`);
+      const note = `<div class="muted small">Os testes só rodam quando você pede, para não ocupar a rede.</div>`;
+      // Teste mais antigo que o histórico guardado: vale o valor atual dos sensores.
+      const now = (id) => { const s = id && this._st(id); return s && !dead(s) && Number.isFinite(parseFloat(s.state)) ? parseFloat(s.state) : null; };
+      const last = m.tests[m.tests.length - 1] || (now(n.download) === null ? null : { t: Date.parse(dl.last_changed), down: now(n.download), up: now(n.upload), ping: now(n.speed_ping) });
+      if (!last) return `${head}<p class="muted">Ainda sem testes. Toque em Testar agora.</p>${note}`;
+      const best = Math.max(last.down, ...m.tests.map((x) => x.down)), bestUp = Math.max(last.up || 0, ...m.tests.map((x) => x.up || 0));
+      const fact = (ico, big, txt) => `<div class="yr-f"><span class="yr-i ct-cur">${icon(ico)}</span><div><b>${esc(big)}</b><span class="muted small">${esc(txt)}</span></div></div>`;
+      const vids = Math.floor(last.down / 25);
+      const rows = m.tests.length > 1 ? m.tests.slice().reverse().slice(0, 5).map((x) => `<div class="sp-row">
+          <span class="muted small">${esc(this._when(x.t))}</span><span class="bar"><i class="s0" style="width:${(x.down / best) * 100}%"></i></span>
+          <b>${num(x.down, 0)}</b><span class="muted small">${x.up === null ? "" : `↑ ${num(x.up, 0)}`}</span></div>`).join("") : "";
+      return `${head}
+        <div class="sv">
+          ${this._speedDial(last.down, best, "Download")}
+          ${last.up === null ? "" : this._speedDial(last.up, bestUp, "Upload")}
+          <div class="yr-r">
+            ${fact("movie-open-outline", this._dur(4e7 / last.down), "para baixar um filme de 5 GB")}
+            ${fact("television-play", `${vids} ${vids === 1 ? "vídeo" : "vídeos"} em 4K`, "ao mesmo tempo, com 25 Mbit/s cada")}
+            ${last.up ? fact("image-multiple-outline", this._dur(3.2e6 / last.up), "para enviar 100 fotos de 4 MB") : ""}
+          </div>
+        </div>
+        ${rows ? `<div class="sp-head muted small"><span>Testes</span><span>Download (Mbit/s)</span><span></span><span>Upload</span></div><div class="sp-list">${rows}</div>` : ""}
+        <div class="muted small">Medido ${this._ago(new Date(last.t).toISOString())}. Os testes só rodam quando você pede, para não ocupar a rede.</div>`;
+    }
+
+    _tileNetDias() {
+      // Sete dias, hora a hora: normal, resposta lenta, perda de pacotes, queda ou sem medição.
+      this._netLoad();
+      const m = this._netModel();
+      const by = Object.fromEntries(m.stats.map((r) => [r.start, r]));
+      const means = m.stats.map((r) => r.mean).filter(Number.isFinite).sort((a, b) => a - b);
+      const lim = Math.max(40, 3 * (means[Math.floor(means.length / 2)] || 0));
+      const L = this._netLosses(m);
+      const D = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+      const now = Date.now(), cnt = { ok: 0, slow: 0, loss: 0, bad: 0 };
+      const over = (list, a, b, s, e) => list.reduce((t, x) => t + Math.max(Math.min(x[e], b) - Math.max(x[s], a), 0), 0);
+      const rows = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() - 6 + i);
+        return `<span class="hm-d">${i === 6 ? "hoje" : `${D[d.getDay()]} ${d.getDate()}`}</span>${Array.from({ length: 24 }, (_, h) => {
+          const a = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).getTime(), b = a + 36e5;
+          if (a > now) return `<i class="fut"></i>`;
+          const r = by[a], when = `${D[d.getDay()]} ${d.getDate()}, ${h}h às ${(h + 1) % 24}h`;
+          const down = over(m.outages, a, b, "start", "end"), loss = L.filter((x) => x.a < b && x.b > a);
+          const known = r || (m.loaded && a >= m.since && b > now - 2 * 36e5);
+          const k = down ? "bad" : loss.length ? "loss" : !known ? "none" : r && r.mean > lim ? "slow" : "ok";
+          if (k !== "none") cnt[k]++;
+          const tip = [when, down ? `sem internet por ${this._dur(down)}` : "", loss.length ? `perda de até ${num(Math.max(...loss.map((x) => x.max)), 0)}% dos pacotes` : "", r ? `resposta média ${num(r.mean, 0)} ms, pior ${num(r.max, 0)} ms` : k === "none" ? "sem medição" : ""].filter(Boolean).join("\n");
+          return `<i class="${k} ${b > now ? "now" : ""}" data-tip="${esc(tip)}"></i>`;
+        }).join("")}`;
+      }).join("");
+      const leg = (k, t) => `<span><i class="${k}"></i>${t}</span>`;
+      const h = (k) => `${cnt[k]} h`;
+      return `${this._head("Sete dias, hora a hora", "calendar-clock", m.loaded ? "" : `<span class="muted small">carregando…</span>`)}
+        <div class="hm nd" role="img" aria-label="${esc(`${h("ok")} normais, ${h("slow")} com resposta lenta, ${h("loss")} com perda de pacotes e ${h("bad")} com queda`)}">${rows}<span></span>${Array.from({ length: 24 }, (_, x) => `<span class="hm-h">${x % 3 ? "" : x}</span>`).join("")}</div>
+        <div class="nd nd-l">${leg("ok", `normal (${h("ok")})`)}${leg("slow", `resposta lenta (${h("slow")})`)}${leg("loss", `perda de pacotes (${h("loss")})`)}${leg("bad", `queda (${h("bad")})`)}${leg("none", "sem medição")}</div>`;
     }
 
     _tileNetLatencia() {
@@ -2094,25 +2244,6 @@
         ${m.outages.length
           ? `<div class="stat"><span class="big sm">${m.outages.length}</span><span class="muted">${m.outages.length === 1 ? "queda" : "quedas"} · ${this._dur(m.down)} sem internet</span></div><div class="outs">${list}</div>`
           : `<div class="ok-state">${icon("check-circle-outline")}<span><b>Sem quedas</b><br><span class="muted small">O ping para 1.1.1.1 respondeu sempre.</span></span></div>`}`;
-    }
-
-    _tileNetVelocidade() {
-      this._netLoad();
-      const m = this._netModel();
-      const n = m.n;
-      const dl = n.download && this._st(n.download);
-      const testing = this._speedTesting && dl && dl.last_updated === this._speedTesting;
-      const tests = m.tests.slice().reverse().slice(0, 8);
-      const max = Math.max(...m.tests.map((x) => x.down), 1);
-      const fmt = (t) => new Date(t).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-      const rows = tests.map((x) => `<div class="sp-row" data-tip="${esc(`${fmt(x.t)}\nDownload ${num(x.down, 0)} Mbit/s\nUpload ${x.up === null ? "–" : num(x.up, 0)} Mbit/s${x.ping !== null ? `\nPing ${num(x.ping, 0)} ms` : ""}`)}">
-          <span class="muted small">${esc(fmt(x.t))}</span>
-          <span class="bar"><i class="s0" style="width:${(x.down / max) * 100}%"></i></span>
-          <b>${num(x.down, 0)}</b><span class="muted small">${x.up === null ? "" : `↑ ${num(x.up, 0)}`}</span>
-        </div>`).join("");
-      return `${this._head("Testes de velocidade", "speedometer", `<button class="act sm ${testing ? "busy" : ""}" data-action="speedtest" data-entity="${esc(n.download || "")}" ${testing ? "disabled" : ""}>${icon(testing ? "loading" : "speedometer", "mini")}${testing ? "Testando…" : "Testar agora"}</button>`)}
-        ${rows ? `<div class="sp-head muted small"><span>Quando</span><span>Download (Mbit/s)</span><span></span><span>Upload</span></div><div class="sp-list">${rows}</div>` : `<p class="muted">Ainda sem testes. Toque em Testar agora.</p>`}
-        <div class="muted small">Os testes só rodam quando você pede, para não ocupar a rede.</div>`;
     }
 
     _tileNetRede() {
@@ -2749,11 +2880,6 @@
           && q.every((x, i) => !i || x.start - q[i - 1].start <= G || this._dayKey(x.start) === this._dayKey(q[i - 1].start));
         return { ...r, name, g: w ? parseFloat(w.s) : null, kwh: ok ? q.reduce((s, x) => s + Math.max(x.change || 0, 0), 0) : null };
       }).filter((x) => !/^auto cali/i.test(x.name)).reverse();
-    }
-
-    _dur(ms) {
-      const m = Math.round(ms / 60000);
-      return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
     }
 
     _tileEnFluxo() {
@@ -4201,6 +4327,25 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @container (max-width: 557px) { .flx { grid-template-columns:minmax(0, 92px) minmax(0, 1fr); } .fx-bolt { width:62px; height:62px; } .fx-bolt ha-icon { --mdc-icon-size:36px; } .fx-src b { font-size:1.45em; } .fx-rows::after { width:10px; } .fx-node { width:54px; height:54px; } .fx-node ha-icon { --mdc-icon-size:28px; }
   .fx-row { grid-template-columns:minmax(16px, 1fr) auto 104px; } .fx-t { padding-left:9px; font-size:.92em; } .hm { gap:1.5px; grid-template-columns:26px repeat(24, minmax(0, 1fr)); } .hm i { border-radius:1px; } .pr { grid-template-columns:minmax(0, 1fr) 74px; gap:5px 12px; } .pr .bar { grid-column:1 / -1; grid-row:2; } }
 
+/* ---- Internet em infográfico ---- */
+.cm { display:grid; grid-template-columns:auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto; padding:14px 4px 6px; }
+.cm-n { display:flex; flex-direction:column; align-items:center; text-align:center; width:150px; line-height:1.3; } .cm-n b { margin-top:8px; font-weight:600; } .cm .fx-node { width:86px; height:86px; } .cm .fx-node ha-icon { --mdc-icon-size:44px; }
+.cm-n.on .fx-node { border-color:var(--accent); color:var(--text); } .cm-n.bad .fx-node { border-color:#e5484d; color:#e5484d; }
+.cm-w { position:relative; height:86px; margin:0 -32px; display:grid; align-items:center; --c:var(--accent); } .cm-w .fx-wire { --h:10px; } .cm-w:not(.on) .fx-wire { background:var(--card-border); } .cm-w.on .fx-wire i { display:block; animation:fx var(--v) linear infinite; }
+.cm-w.bad .fx-wire { background:repeating-linear-gradient(90deg, #e5484d 0 10px, transparent 10px 20px); } .cm-w > ha-icon { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); --mdc-icon-size:40px; color:#e5484d; }
+@media (prefers-reduced-motion: reduce) { .cm-w.on .fx-wire i { animation:none; } }
+.sv { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 1.1fr); gap:22px; align-items:center; } .sv-d { display:flex; flex-direction:column; align-items:center; gap:8px; } .sv-d svg { width:100%; max-width:270px; }
+.sv path { fill:none; stroke-width:17; } .sv-bg { stroke:var(--soft); } .sv-on { stroke:var(--accent); } .sv path.sv-n { fill:var(--text); stroke:none; } .sv-c { fill:var(--text); } .sv text { font-family:var(--font); fill:var(--muted); text-anchor:middle; font-size:9.5px; }
+.sv-l { color:var(--muted); display:flex; align-items:baseline; gap:8px; } .sv-l b { font-family:var(--font-head); font-size:2.1em; font-weight:600; color:var(--text); line-height:1; }
+.hm.nd { grid-template-columns:44px repeat(24, minmax(0, 1fr)); } .nd i { position:relative; display:grid; place-items:center; font:700 12px/1 var(--font); font-style:normal; color:#10182b; }
+.nd i.ok { background:var(--good); opacity:.8; } .nd i.slow { background:#f5c84b; } .nd i.loss { background:#f08c2e; } .nd i.bad { background:#e5484d; color:#fff; } .nd i.none { background:none; box-shadow:inset 0 0 0 1px var(--card-border); } .nd i.fut { background:none; }
+.nd i.slow::after { content:"~"; } .nd i.loss::after { content:"!"; } .nd i.bad::after { content:"×"; font-size:16px; }
+.app[theme="pipboy"] .nd i.ok { background:#0f5f28; opacity:1; } .app[theme="pipboy"] .nd i.slow { background:#1f9a43; } .app[theme="pipboy"] .nd i.loss { background:#3bff6b; color:#021a07; } .app[theme="pipboy"] .nd i.bad { background:#e2ffe9; color:#021a07; }
+.app[theme="pipboy"] .cm-n.bad .fx-node, .app[theme="pipboy"] .cm-w > ha-icon { color:#e2ffe9; border-color:#e2ffe9; } .app[theme="pipboy"] .cm-w.bad .fx-wire { background:repeating-linear-gradient(90deg, #e2ffe9 0 10px, transparent 10px 20px); }
+.nd .hm-d { white-space:nowrap; } .nd-l { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.82em; } .nd-l span { display:inline-flex; align-items:center; gap:6px; } .nd-l i { width:18px; height:18px; border-radius:3px; }
+@container (max-width: 700px) { .sv { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px; } .sv .yr-r { grid-column:1 / -1; } }
+@container (max-width: 557px) { .cm-n { width:88px; font-size:.92em; } .cm .fx-node { width:60px; height:60px; } .cm .fx-node ha-icon { --mdc-icon-size:31px; } .cm-w { height:60px; margin:0 -14px; } .cm-w .fx-wire { --h:7px; } .cm-w > ha-icon { --mdc-icon-size:28px; } .hm.nd { grid-template-columns:38px repeat(24, minmax(0, 1fr)); } .nd i { font-size:9px; } .nd .hm-d { font-size:10px; } .nd i.bad::after { font-size:11px; } .sv-l b { font-size:1.6em; } .sv-l { flex-direction:column; align-items:center; gap:2px; } }
+
 /* ================= Vault-Tec: painel de controle técnico (até os anos 80) =================
    As peças (chapas, mostradores, teclas, LEDs) são imagens de vault-tec-pecas.js, em variáveis --i-*.
    Se o arquivo não carregar, o cartão usa o formato comum (atributo sem-pecas) e tenta de novo a cada 30 s. */
@@ -4331,6 +4476,13 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .ct .chart { --accent:#b3301a; } .app[theme="vaulttec"] .yr-i.ct-cur { background:#b3301a; color:#fff; } .app[theme="vaulttec"] .yr-i.ct-fore { border-color:currentColor; color:inherit; } .app[theme="vaulttec"] .yr-i.ct-prev { border-color:currentColor; color:inherit; }
 .app[theme="vaulttec"] .dn circle:not(.dn-bg) { stroke-width:16; } .app[theme="vaulttec"] .dn .dn-bg { stroke:#14130f; stroke-width:20; }
 @container (max-width: 557px) { .app[theme="vaulttec"] .flx { padding:8px 2px; margin:0 -6px; } .app[theme="vaulttec"] .hm { padding:6px 4px; margin:0 -6px; } .app[theme="vaulttec"] .prs { padding:2px 6px; } }
+/* Internet no painel */
+.app[theme="vaulttec"] .cm { padding:20px 12px 16px; border:16px solid transparent; border-image:var(--i-moldura, none) 46 / 17px; background:#16221c padding-box; color:#f1ead3; --text:#f1ead3; --muted:#c9cdb8; --card-border:#4a5a50; --accent:#58e07a; }
+.app[theme="vaulttec"] .cm-n .fx-node { background:#0d1511; } .app[theme="vaulttec"] .cm-n.on .fx-node { box-shadow:0 0 12px rgba(88,224,122,.4); } .app[theme="vaulttec"] .cm-n.bad .fx-node { border-color:#ff5a46; color:#ff5a46; } .app[theme="vaulttec"] .cm-w > ha-icon { color:#ff5a46; }
+.app[theme="vaulttec"] .nd i { border-radius:50%; } .app[theme="vaulttec"] .hm.nd i { height:auto; aspect-ratio:1; width:min(100%, 22px); justify-self:center; align-self:center; border-radius:50%; background:none; } .app[theme="vaulttec"] .hm.nd { --card-border:#4a3a22; } .app[theme="vaulttec"] .hm.nd i.now { outline:2px solid #fff; outline-offset:1px; }
+.app[theme="vaulttec"] .nd i.ok, .app[theme="vaulttec"] .hm.nd i.ok { background:#35b559; opacity:1; box-shadow:0 0 5px rgba(88,224,122,.5); } .app[theme="vaulttec"] .nd i.slow, .app[theme="vaulttec"] .hm.nd i.slow { background:#ffd25a; } .app[theme="vaulttec"] .nd i.loss, .app[theme="vaulttec"] .hm.nd i.loss { background:#ff9a2e; box-shadow:0 0 6px rgba(255,150,40,.7); } .app[theme="vaulttec"] .nd i.bad, .app[theme="vaulttec"] .hm.nd i.bad { background:#ff4a36; box-shadow:0 0 6px rgba(255,80,60,.8); }
+.app[theme="vaulttec"] .nd-l i.none { box-shadow:inset 0 0 0 1.5px currentColor; } .app[theme="vaulttec"] .sv { --dw:220px; }
+@container (max-width: 557px) { .app[theme="vaulttec"] .cm { padding:12px 0 8px; margin:0 -6px; } .app[theme="vaulttec"] .cm-n { width:80px; } .app[theme="vaulttec"] .hm.nd { grid-template-columns:34px repeat(24, minmax(0, 1fr)); } }
 /* impressora, câmeras, cartões embutidos */
 .app[theme="vaulttec"] .pp-cover { background:#1c1e1a; color:#f1ead3; border:12px solid transparent; border-image:var(--i-moldura, none) 46 fill / 13px; border-radius:0; } .app[theme="vaulttec"] .ams, .app[theme="vaulttec"] .pp-foot { border-top:2px solid var(--card-border); } .app[theme="vaulttec"] .spool.active { box-shadow:inset 0 0 0 2px #ffa62c, 0 0 9px rgba(255,160,40,.5); } .app[theme="vaulttec"] .spool-hub { fill:#14130f; }
 .app[theme="vaulttec"] .cams .slot { border:14px solid transparent; border-image:var(--i-moldura, none) 46 / 15px; border-radius:0; background:#0a0a09 padding-box; }
