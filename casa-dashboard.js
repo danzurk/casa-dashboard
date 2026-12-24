@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.21.3";
+  const VERSION = "0.22.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -776,6 +776,7 @@
       this._put("side", this._renderSide());
       this._put("mbar", this._renderMbar());
       if (this._view === "timeline" && !this._isAdmin()) this._view = "home";
+      if (this._app.getAttribute("view") !== this._view) this._app.setAttribute("view", this._view);
       this._put("top", this._renderTop());
       if (this._view === "timeline") {
         this._tilesKey = null;
@@ -4981,6 +4982,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   --c0:#1d3f8f; --c1:#b3301a; --c2:#1f6b45; --c3:#a86400;
   background:#343c33 var(--i-tex-oliva, none) 0 0/620px;
 }
+/* Mídia: gabinete de madeira envernizada atrás dos painéis de metal */
+.app[theme="vaulttec"][view="dados:midia"]:not([sem-pecas]) { background:#4a2813 var(--i-tex-madeira, none) 0 0/1000px; }
 .app[theme="vaulttec"] .side { background:#2b322b var(--i-tex-oliva, none) -200px 0/620px; border-right:0; box-shadow:inset -2px 0 0 #0c0e0b, inset -3px 0 0 rgba(255,255,255,.14); color:var(--cream); --muted:#c9cdb8; gap:10px; }
 .app[theme="vaulttec"] .mbar { background:#2b322b var(--i-tex-oliva, none) 0 -90px/620px; border-bottom:2px solid #0c0e0b; color:var(--cream); }
 .app[theme="vaulttec"] .top { color:var(--cream); padding-bottom:10px; align-items:center; }
