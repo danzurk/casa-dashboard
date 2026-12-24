@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.17.1";
+  const VERSION = "0.18.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -177,14 +177,24 @@
       this._root.addEventListener("input", (e) => {
         if (!isBr(e)) return;
         this._sliding = true;
-        const box = e.target.closest(".ltile") || e.target.parentElement;
+        const box = e.target.closest(".ltile, .md-vol") || e.target.parentElement;
         const lab = box.querySelector(".l-val");
         if (lab) lab.textContent = `${e.target.value}%`;
         const kn = box.querySelector(".lk .pc");
         if (kn) kn.style.backgroundImage = `var(--i-${this._knobName(+e.target.value)})`;
       });
       this._root.addEventListener("change", (e) => {
+        if (e.target && e.target.dataset && e.target.dataset.src) {
+          if (e.target.value) this._hass.callService("media_player", "select_source", { entity_id: e.target.dataset.src, source: e.target.value });
+          e.target.value = "";
+          return;
+        }
         if (!isBr(e)) return;
+        if (e.target.dataset.vol) {
+          this._hass.callService("media_player", "volume_set", { entity_id: e.target.dataset.entity, volume_level: (parseInt(e.target.value, 10) || 0) / 100 });
+          this._endSlide();
+          return;
+        }
         const v = Math.max(1, parseInt(e.target.value, 10) || 1);
         this._hass.callService("light", "turn_on", { entity_id: e.target.dataset.entity, brightness_pct: v });
         this._endSlide();
@@ -670,6 +680,11 @@
       return `knob-${String(Math.round(v / 10)).padStart(2, "0")}`;
     }
 
+    _knob(val, id, label, vol = false) {
+      return `<div class="lk"><input type="range" class="lbr" min="${vol ? 0 : 1}" max="100" step="1" value="${val}" data-entity="${esc(id)}" ${vol ? 'data-vol="1"' : ""} aria-label="${esc(label)}">
+            ${[0, 20, 40, 60, 80, 100].map((x) => { const a = ((-135 + x * 2.7) * Math.PI) / 180; return `<span style="left:${(64 + Math.sin(a) * 52).toFixed(0)}px;top:${(56 - Math.cos(a) * 50).toFixed(0)}px">${x}</span>`; }).join("")}${this._pc(this._knobName(val), "pc")}</div>`;
+    }
+
     _knobDown(e) {
       // Botão giratório de brilho: arrastar para os lados gira; um toque em volta dele vai direto ao ponto.
       const k = e.target.closest && e.target.closest(".lk");
@@ -679,7 +694,7 @@
       let moved = false;
       this._sliding = true;
       const set = (v) => {
-        inp.value = Math.round(Math.min(Math.max(v, 1), 100));
+        inp.value = Math.round(Math.min(Math.max(v, +inp.min), 100));
         inp.dispatchEvent(new Event("input", { bubbles: true }));
       };
       const move = (ev) => {
@@ -769,7 +784,7 @@
         this._timelineSub(false);
         this._parts.content = null;
         const v = this._view;
-        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : v === "dados:temperaturas" ? this._teTiles() : this._areaTiles(v.slice(5)), v);
+        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : v === "dados:temperaturas" ? this._teTiles() : v === "dados:midia" ? this._mdTiles() : this._areaTiles(v.slice(5)), v);
       }
     }
 
@@ -882,10 +897,11 @@
           ${this._isAdmin() ? item("timeline", "timeline-clock-outline", "Timeline") : ""}
           <div class="nav-title">Cômodos</div>
           ${areas}
-          ${this._enConf().devices.length || this._netConf() || this._teRooms().length ? `<div class="nav-title">Dados</div>` : ""}
+          ${this._enConf().devices.length || this._netConf() || this._teRooms().length || this._mdDevs().length ? `<div class="nav-title">Dados</div>` : ""}
           ${this._enConf().devices.length ? item("dados:energia", "lightning-bolt-outline", "Energia", this._enNowMeta()) : ""}
           ${this._netConf() ? item("dados:internet", "web", "Internet", this._netNowMeta()) : ""}
           ${this._teRooms().length ? item("dados:temperaturas", "thermometer", "Temperaturas", this._teNowMeta()) : ""}
+          ${this._mdDevs().length ? item("dados:midia", "play-box-multiple-outline", "Mídia", this._mdNowMeta()) : ""}
         </nav>
         <div class="side-foot">
           ${this._renderSideFamily()}
@@ -1043,6 +1059,7 @@
       else if (this._view === "dados:energia") title = "Energia";
       else if (this._view === "dados:internet") title = "Internet";
       else if (this._view === "dados:temperaturas") title = "Temperaturas";
+      else if (this._view === "dados:midia") title = "Mídia";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
         title = esc(a ? a.name : "Cômodo");
@@ -1130,7 +1147,7 @@
         this._tileHtml = [];
         content.innerHTML = "";
         const grid = document.createElement("div");
-        grid.className = `grid${{ "dados:temperaturas": " g-w g-te", "dados:energia": " g-w g-en", "dados:internet": " g-w g-ne" }[view] || ""}`;
+        grid.className = `grid${{ "dados:temperaturas": " g-w g-te", "dados:energia": " g-w g-en", "dados:internet": " g-w g-ne", "dados:midia": " g-w g-md" }[view] || ""}`;
         const nr = Math.max(tiles.filter((t) => ["te_comodo", "en_aparelho", "en_partilha"].includes(t.type)).length, 1);
         grid.style.setProperty("--rn", Math.min(nr, 4));
         grid.style.setProperty("--rl", Math.ceil(nr / 4) + 1);
@@ -1320,6 +1337,10 @@
         te_comodo: this._tileTeComodo,
         te_temp: this._tileTeTemp,
         te_umid: this._tileTeUmid,
+        md_agora: this._tileMdAgora,
+        md_spotify: this._tileMdSpotify,
+        md_grupo: this._tileMdGrupo,
+        md_off: this._tileMdOff,
         area_luzes: this._tileAreaLuzes,
         area_dispositivos: this._tileAreaDispositivos,
         area_sensores: this._tileAreaSensores,
@@ -1565,8 +1586,7 @@
             ${this._pc(`lamp-ambar-${on ? "on" : "off"}`, "pc lamp")}${this._pc(`chave-${on ? "on" : "off"}`, "pc chave")}
             <span class="l-name">${esc(this._name(id))}</span>
           </button>
-          ${dim ? `<div class="lk"><input type="range" class="lbr" min="1" max="100" step="1" value="${val}" data-entity="${esc(id)}" aria-label="Brilho de ${esc(this._name(id))}">
-            ${[0, 20, 40, 60, 80, 100].map((x) => { const a = ((-135 + x * 2.7) * Math.PI) / 180; return `<span style="left:${(64 + Math.sin(a) * 52).toFixed(0)}px;top:${(56 - Math.cos(a) * 50).toFixed(0)}px">${x}</span>`; }).join("")}${this._pc(this._knobName(val), "pc")}</div>` : ""}
+          ${dim ? `${this._knob(val, id, `Brilho de ${this._name(id)}`)}` : ""}
           <span class="muted l-val">${dis ? "Indisponível" : on ? (br !== null ? `${br}%` : "Acesa") : "Apagada"}</span>
         </div>`;
         }
@@ -2713,6 +2733,219 @@
       return this._teRooms().some((r) => r.h) ? this._teChart("h") : null;
     }
 
+    /* ---------- dados: mídia ---------- */
+
+    _mdConf() {
+      // media: { spotify, groups: [{ name, icon, tv, devices: [{ name, area, icon, entities: [...], remote, apps }] }] }
+      // Um aparelho pode ter vários cadastros (Cast, Alexa, Music Assistant): cada controle usa o primeiro que o aceita.
+      const m = this._config.media;
+      if (m === false) return { groups: [] };
+      if (m && m.groups) return m;
+      const ids = Object.keys(this._hass.states).filter((id) => id.startsWith("media_player.") && this._visible(id));
+      const tv = (id) => this._st(id).attributes.device_class === "tv";
+      const g = (name, ico, isTv) => ({ name, icon: ico, tv: isTv, devices: ids.filter((id) => tv(id) === isTv).map((id) => ({ entities: [id] })) });
+      return { groups: [g("TVs", "television", true), g("Caixas de som", "speaker", false)].filter((x) => x.devices.length) };
+    }
+
+    _mdTiles() {
+      const c = this._mdConf();
+      return [
+        { type: "md_agora", span: c.spotify ? 2 : 3 },
+        ...(c.spotify ? [{ type: "md_spotify", span: 1 }] : []),
+        ...c.groups.map((g, i) => ({ type: "md_grupo", area: String(i), span: 3 })),
+        { type: "md_off", span: 3 },
+      ];
+    }
+
+    _mdDev(d, g) {
+      const RANK = { playing: 7, buffering: 6, paused: 5, on: 4, idle: 3, standby: 2, off: 1 };
+      const all = (d.entities || []).map((id) => this._st(id)).filter(Boolean);
+      const live = all.filter((s) => !dead(s)).sort((a, b) => (RANK[b.state] || 0) - (RANK[a.state] || 0));
+      const s = live[0];
+      const first = this._st((d.entities || [])[0]) || all[0];
+      const has = (x, bit) => ((x.attributes.supported_features || 0) & bit) > 0;
+      const byConf = all.filter((x) => !dead(x));
+      const a = s ? s.attributes : {};
+      const playing = !!s && (s.state === "playing" || s.state === "buffering");
+      const media = !!s && (playing || s.state === "paused");
+      const area = d.area || (first && ((this._hass.areas || {})[this._areaOf(first.entity_id)] || {}).name) || "";
+      return {
+        d, g, s, a, playing, media, has, area,
+        id: (first || {}).entity_id,
+        key: (d.entities || [])[0],
+        name: d.name || (first ? this._name(first.entity_id) : ""),
+        icon: (d.icon || (g.tv ? "television" : "speaker")).replace(/^mdi:/, ""),
+        on: !!s && !["off", "standby"].includes(s.state),
+        title: media ? a.media_title || "" : "",
+        artist: media ? a.media_artist || a.media_album_name || a.media_series_title || "" : "",
+        vol: byConf.find((x) => has(x, 4) && x.attributes.volume_level != null),
+        step: byConf.find((x) => has(x, 1024)),
+        mute: byConf.find((x) => has(x, 8) && x.attributes.is_volume_muted != null),
+        pon: byConf.find((x) => has(x, 128)),
+        poff: byConf.find((x) => has(x, 256)),
+        src: byConf.find((x) => has(x, 2048) && (x.attributes.source_list || []).length > 1),
+      };
+    }
+
+    _mdDevs() {
+      return this._mdConf().groups.flatMap((g) => (g.devices || []).map((d) => this._mdDev(d, g))).filter((x) => x.id);
+    }
+
+    _mdNowMeta() {
+      const n = new Set(this._mdDevs().filter((x) => x.playing).map((x) => x.title || x.key)).size;
+      return n ? `<span class="nav-meta">tocando</span>` : "";
+    }
+
+    _mdApp(x) {
+      // O que está na tela da TV: fonte ou aplicativo, com nome legível.
+      const APPS = { "com.google.android.tvlauncher": "Tela inicial", "com.google.android.apps.tv.launcherx": "Tela inicial", "com.google.android.backdrop": "Protetor de tela", "com.netflix.ninja": "Netflix", "com.google.android.youtube.tv": "YouTube",
+        "com.amazon.amazonvideo.livingroom": "Prime Video", "com.disney.disneyplus": "Disney+", "com.spotify.tv.android": "Spotify", "com.plexapp.android": "Plex" };
+      const v = x.a.source || x.a.app_name || x.a.app_id || "";
+      if (APPS[v]) return APPS[v];
+      return /^[a-z0-9_]+(\.[a-zA-Z0-9_]+){2,}$/.test(v) ? "" : v;
+    }
+
+    _mdArt(x, cls = "") {
+      const u = x.media && x.a.entity_picture;
+      const css = u ? ` style="background-image:url(&quot;${esc(String(u).replace(/["\\\s]/g, ""))}&quot;)"` : "";
+      return `<span class="md-art ${cls}">${icon(x.icon)}${u ? `<i${css}></i>` : ""}</span>`;
+    }
+
+    _mdBtn(ico, label, service, id, dis = false, data = null, cls = "") {
+      return `<button class="act md-b ${cls}" ${dis || !id ? "disabled" : ""} data-action="call" data-service="${service}" data-entity="${esc(id || "")}" ${data ? `data-data="${esc(JSON.stringify(data))}"` : ""} title="${esc(label)}" aria-label="${esc(label)}">${icon(ico)}</button>`;
+    }
+
+    _mdTransport(x) {
+      const s = x.s;
+      if (!s) return "";
+      const alexa = ((this._hass.entities || {})[s.entity_id] || {}).platform === "alexa_media";
+      const act = x.media || (x.g.tv && s.state === "on");
+      const can = act || (alexa && s.state === "idle");
+      const id = s.entity_id;
+      const btn = (ico, label, svc, bit, ok, cls) => this._mdBtn(ico, label, `media_player.${svc}`, id, !ok || !x.has(s, bit), null, cls);
+      const mid = s.state === "on" ? btn("play-pause", "Tocar ou pausar", "media_play_pause", 16384, can, "md-play")
+        : x.playing ? btn("pause", "Pausar", "media_pause", 1, can, "md-play") : btn("play", "Tocar", "media_play", 16384, can, "md-play");
+      return `<div class="md-tr">${btn("skip-previous", "Anterior", "media_previous_track", 16, act)}${mid}${btn("skip-next", "Próxima", "media_next_track", 32, act)}</div>`;
+    }
+
+    _mdVolume(x) {
+      const muted = !!x.mute && x.mute.attributes.is_volume_muted;
+      const m = x.mute ? this._mdBtn(muted ? "volume-off" : "volume-high", muted ? "Ligar o som" : "Silenciar", "media_player.volume_mute", x.mute.entity_id, false, { is_volume_muted: !muted }, muted ? "sel" : "") : "";
+      if (x.vol) {
+        const v = Math.round(x.vol.attributes.volume_level * 100), id = x.vol.entity_id, lab = `Volume de ${x.name}`;
+        const val = `<span class="l-val">${v}%</span>`;
+        if (this._vt) return `<div class="md-vol">${m}${this._knob(v, id, lab, true)}${val}</div>`;
+        return `<div class="md-vol">${m}<input type="range" class="lbr" min="0" max="100" step="1" value="${v}" data-entity="${esc(id)}" data-vol="1" aria-label="${esc(lab)}">${val}</div>`;
+      }
+      if (x.step && x.on) return `<div class="md-vol">${m}${this._mdBtn("volume-minus", "Diminuir", "media_player.volume_down", x.step.entity_id)}${this._mdBtn("volume-plus", "Aumentar", "media_player.volume_up", x.step.entity_id)}</div>`;
+      return "";
+    }
+
+    _mdPadHtml(x) {
+      // Controle direcional: comandos do Android TV (remote) ou da LG webOS (webostv).
+      const lg = x.d.remote === "webostv", id = lg ? x.key : x.d.remote;
+      const K = lg ? { up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", ok: "ENTER", home: "HOME", back: "BACK" }
+        : { up: "DPAD_UP", down: "DPAD_DOWN", left: "DPAD_LEFT", right: "DPAD_RIGHT", ok: "DPAD_CENTER", home: "HOME", back: "BACK" };
+      const b = (k, ico, label) => this._mdBtn(ico, label, lg ? "webostv.button" : "remote.send_command", id, false, lg ? { button: K[k] } : { command: K[k] }, `mp-${k}`);
+      return `<div class="md-pad">${b("back", "arrow-u-left-top", "Voltar")}${b("up", "chevron-up", "Para cima")}${b("home", "home-outline", "Tela inicial")}${b("left", "chevron-left", "Esquerda")}${b("ok", "circle-medium", "OK")}${b("right", "chevron-right", "Direita")}${b("down", "chevron-down", "Para baixo")}</div>`;
+    }
+
+    _mdPanel(x) {
+      const tv = x.g.tv, app = tv ? this._mdApp(x) : "";
+      const rs = x.d.remote && x.d.remote !== "webostv" ? this._st(x.d.remote) : null;
+      const pad = x.on && (x.d.remote === "webostv" || (rs && !dead(rs)));
+      const open = pad && this._mdPad === x.key;
+      const state = DEV_TXT[x.s.state] || x.s.state;
+      const line = x.title ? `<b>${esc(x.title)}</b>${x.artist ? `<span class="muted">${esc(x.artist)}</span>` : ""}`
+        : tv && x.on ? `<b>${esc(app || "Ligada")}</b>` : `<span class="muted">${x.on ? "Nada tocando" : tv ? "Desligada" : "Pronta para tocar"}</span>`;
+      const pw = tv ? (x.on ? x.poff : x.pon) : null;
+      const power = !tv ? "" : this._mdBtn("power", pw ? (x.on ? "Desligar" : "Ligar") : "Esta TV só liga pelo controle dela", `media_player.turn_${x.on ? "off" : "on"}`, pw && pw.entity_id, !pw, null, `md-pw ${x.on ? "sel" : ""}`);
+      const apps = x.on ? (x.d.apps || []).map((p) => {
+        const id = p.source ? x.src && x.src.entity_id : x.key;
+        if (!id) return "";
+        const data = p.source ? { source: p.source } : { media_content_type: "app", media_content_id: p.app };
+        const cur = p.source ? x.a.source === p.source : (x.a.app_id || x.a.app_name) === p.app;
+        return `<button class="pill ${cur ? "on" : ""}" data-action="call" data-service="media_player.${p.source ? "select_source" : "play_media"}" data-entity="${esc(id)}" data-data="${esc(JSON.stringify(data))}">${esc(p.name || p.source || p.app)}</button>`;
+      }).join("") : "";
+      const sel = x.on && tv && x.src ? `<select class="md-sel" data-src="${esc(x.src.entity_id)}" aria-label="Todas as fontes de ${esc(x.name)}"><option value="">Todas as fontes</option>${x.src.attributes.source_list.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>` : "";
+      return `<div class="md-p ${x.playing ? "play" : ""} ${tv && !x.on ? "off" : ""}">
+        <div class="md-top">
+          <button class="md-id" data-action="more-info" data-entity="${esc(x.s.entity_id)}">${this._mdArt(x)}<span class="md-nm"><b>${esc(x.name)}</b><span class="muted">${esc([x.area, state].filter(Boolean).join(" · "))}</span></span></button>${power}
+        </div>
+        ${tv && !x.on ? "" : `<div class="md-now">${line}</div>`}
+        ${tv && !x.on ? "" : this._mdTransport(x)}
+        ${this._mdVolume(x)}
+        ${apps || sel || pad ? `<div class="pills md-apps">${apps}${sel}${pad ? `<button class="pill ${open ? "on" : ""}" data-action="md-pad" data-v="${esc(x.key)}" aria-expanded="${!!open}">${icon("gamepad-circle-outline", "mini")}Controle</button>` : ""}</div>` : ""}
+        ${open ? this._mdPadHtml(x) : ""}
+      </div>`;
+    }
+
+    _tileMdGrupo(t) {
+      const g = this._mdConf().groups[+t.area];
+      if (!g) return null;
+      const xs = (g.devices || []).map((d) => this._mdDev(d, g)).filter((x) => x.s);
+      if (!xs.length) return null;
+      const n = xs.filter((x) => x.playing).length;
+      return `${this._head(g.name, (g.icon || "speaker").replace(/^mdi:/, ""), n ? `<span class="chip on">Tocando</span>` : "")}<div class="md-g">${xs.map((x) => this._mdPanel(x)).join("")}</div>`;
+    }
+
+    _mdProgress(x) {
+      const a = x.a, d = +a.media_duration, p0 = +a.media_position;
+      if (!d || !(p0 >= 0)) return "";
+      const el = x.s.state === "playing" && a.media_position_updated_at ? (Date.now() - Date.parse(a.media_position_updated_at)) / 1000 : 0;
+      const p = Math.min(Math.max(p0 + el, 0), d), f = (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`;
+      return `<div class="md-pg"><span>${f(p)}</span><div class="bar"><i style="width:${((p / d) * 100).toFixed(1)}%"></i></div><span>${f(d)}</span></div>`;
+    }
+
+    _mdSpot() {
+      const id = this._mdConf().spotify;
+      const x = id && this._st(id) ? this._mdDev({ entities: [id], name: "Spotify", icon: "spotify" }, {}) : null;
+      return x && x.s ? x : null;
+    }
+
+    _tileMdAgora() {
+      const sp = this._mdSpot();
+      const xs = [...this._mdDevs(), ...(sp ? [sp] : [])];
+      const act = xs.filter((x) => x.playing), hold = xs.filter((x) => x.media && !x.playing);
+      const pick = act.find((x) => x.title) || act[0] || hold.sort((p, q) => Date.parse(q.s.last_changed) - Date.parse(p.s.last_changed))[0];
+      if (!pick) {
+        const on = xs.filter((x) => x.g.tv && x.on).map((x) => x.name);
+        return `${this._head("Tocando agora", "music")}<div class="md-hero idle"><span class="md-art md-xl">${icon("music-note-off-outline")}</span><div class="md-info"><b class="md-t">Nada tocando</b><span class="muted">${on.length ? `Ligadas: ${esc(on.join(", "))}` : "Todas as caixas e TVs estão paradas"}</span></div></div>`;
+      }
+      const same = pick.title ? xs.filter((x) => x !== sp && x.title === pick.title && x.playing === pick.playing) : [pick];
+      const where = (same.length ? same : [pick]).map((x) => x.name).join(", ");
+      const ids = act.filter((x) => x.has(x.s, 1)).map((x) => x.s.entity_id);
+      const stop = ids.length > 1 ? `<button class="act sm" data-action="call" data-service="media_player.media_pause" data-data="${esc(JSON.stringify({ entity_id: ids }))}">${icon("pause", "mini")}Pausar tudo</button>` : "";
+      const others = act.filter((x) => x !== pick && !same.includes(x) && x !== sp).map((x) => `${x.name}${x.title ? `: ${x.title}` : ""}`);
+      return `${this._head(pick.playing ? "Tocando agora" : "Em pausa", "music", stop)}
+        <div class="md-hero">${this._mdArt(pick, "md-xl")}<div class="md-info">
+          <b class="md-t">${esc(pick.title || this._mdApp(pick) || pick.name)}</b>
+          <span>${esc([pick.artist, pick.a.media_album_name !== pick.artist ? pick.a.media_album_name : ""].filter(Boolean).join(" · "))}</span>
+          <span class="muted">Em ${esc(where)}</span>
+          ${this._mdProgress(pick)}
+          ${this._mdTransport(pick)}
+          ${others.length ? `<span class="muted small">Também tocando: ${esc(others.join("; "))}</span>` : ""}
+        </div></div>`;
+    }
+
+    _tileMdSpotify() {
+      const x = this._mdSpot();
+      if (!x) return `${this._head("Spotify", "spotify")}<p class="muted">Sem ligação com o Spotify agora.</p>`;
+      const list = x.a.source_list || [];
+      const can = x.has(x.s, 2048);
+      return `${this._head("Spotify", "spotify", `<span class="chip ${x.playing ? "on" : ""}">${esc(DEV_TXT[x.s.state] || x.s.state)}</span>`)}
+        <div class="md-now">${x.title ? `<b>${esc(x.title)}</b><span class="muted">${esc(x.artist)}</span>` : `<span class="muted">Nada tocando nesta conta.</span>`}</div>
+        ${x.media ? this._mdTransport(x) : ""}
+        ${x.media ? this._mdVolume(x) : ""}
+        ${list.length ? `<div class="muted small">Tocar em</div><div class="pills">${list.map((o) => `<button class="pill ${x.a.source === o ? "on" : ""}" ${can ? "" : "disabled"} data-action="call" data-service="media_player.select_source" data-entity="${esc(x.s.entity_id)}" data-data="${esc(JSON.stringify({ source: o }))}">${esc(o)}</button>`).join("")}</div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`}`;
+    }
+
+    _tileMdOff() {
+      const xs = this._mdDevs().filter((x) => !x.s);
+      if (!xs.length) return null;
+      return `${this._head("Sem sinal", "lan-disconnect")}<div class="md-offs">${xs.map((x) => `<button class="md-id" data-action="more-info" data-entity="${esc(x.id)}">${this._mdArt(x)}<span class="md-nm"><b>${esc(x.name)}</b><span class="muted">${esc(x.area || "Sem cômodo")}</span></span></button>`).join("")}</div><p class="muted small">Desligados da tomada ou fora da rede. Voltam para o grupo deles quando se conectarem.</p>`;
+    }
+
     /* ---------- dados: energia ---------- */
 
     _enConf() {
@@ -3604,6 +3837,10 @@
           this._enDev = el.dataset.v;
           this._render();
           break;
+        case "md-pad":
+          this._mdPad = this._mdPad === el.dataset.v ? null : el.dataset.v;
+          this._render();
+          break;
         case "te-room":
           this._teRoom = el.dataset.v;
           this._render();
@@ -4220,6 +4457,25 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="pipboy"] .bar { border-radius:0; border:1px solid var(--muted); height:12px; }
 
 /* favoritos */
+/* Mídia */
+.md-g { display:flex; flex-wrap:wrap; gap:12px; } .md-p { flex:1 1 270px; min-width:0; display:flex; flex-direction:column; gap:12px; padding:14px; border-radius:var(--radius-sm); background:var(--soft); }
+.md-p.off { flex-grow:0; } .md-p.play { box-shadow:inset 0 0 0 1.5px var(--accent); }
+.md-top { display:flex; align-items:center; gap:10px; } .md-id { display:flex; align-items:center; gap:12px; min-width:0; flex:1; } .md-nm { display:flex; flex-direction:column; min-width:0; line-height:1.3; } .md-nm .muted { font-size:.85em; }
+.md-art { position:relative; flex:none; width:52px; height:52px; border-radius:12px; overflow:hidden; background:var(--soft); display:flex; align-items:center; justify-content:center; --mdc-icon-size:28px; } .md-art i { position:absolute; inset:0; background:center/cover no-repeat; }
+.md-art.md-xl { width:168px; height:168px; border-radius:18px; } .md-art.md-xl ha-icon { --mdc-icon-size:72px; }
+.md-now { display:flex; flex-direction:column; min-height:2.7em; justify-content:center; line-height:1.35; min-width:0; } .md-now b, .md-now .muted { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.md-tr { display:flex; gap:8px; align-items:center; justify-content:center; } .act.md-b { align-self:auto; justify-content:center; min-width:46px; min-height:44px; } .act.md-b:disabled { opacity:.35; pointer-events:none; } .act.md-play { min-width:68px; --mdc-icon-size:28px; }
+.act.md-pw { flex:none; }
+.md-vol { display:flex; align-items:center; justify-content:center; gap:10px; } .md-vol input[type=range]:not(.lk input) { flex:1; min-width:0; height:26px; margin:0; accent-color:var(--accent); cursor:pointer; touch-action:pan-y; } .md-vol .l-val { min-width:3.2em; text-align:right; font-variant-numeric:tabular-nums; }
+.md-apps { margin-top:auto; } .md-apps .pill { min-height:36px; } .md-sel { font:inherit; font-size:.85em; min-height:36px; max-width:100%; padding:4px 10px; border-radius:99px; border:1px solid var(--card-border); background:#1a1f33; color:var(--text); }
+.md-pad { display:grid; grid-template-columns:repeat(3, 60px); gap:6px; justify-content:center; } .md-pad .act.md-b { min-width:0; min-height:50px; } .md-pad .mp-down { grid-column:2; }
+.md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.55em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; margin-top:4px; }
+.md-pg { display:flex; align-items:center; gap:10px; font-size:.82em; font-variant-numeric:tabular-nums; } .md-pg .bar { flex:1; }
+.md-offs { display:flex; flex-wrap:wrap; gap:12px 28px; opacity:.75; } .md-offs .md-id { flex:0 1 auto; }
+.g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
+.app[theme="pipboy"] .md-art, .app[theme="pipboy"] .md-sel { border-radius:0; } .app[theme="pipboy"] .md-art { border:1px solid var(--card-border); } .app[theme="pipboy"] .md-art i { filter:grayscale(1) contrast(1.15); } .app[theme="pipboy"] .md-art:has(i)::after { content:""; position:absolute; inset:0; background:#3bff6b; mix-blend-mode:multiply; } .app[theme="pipboy"] .md-sel { background:#021a07; border-color:var(--accent); }
+.app[theme="vaulttec"] .md-p { background:rgba(0,0,0,.09); box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.18); border-radius:4px; } .app[theme="vaulttec"] .md-art { background:#161511; color:#ffa62c; border-radius:4px; box-shadow:0 0 0 3px #26241e, 0 2px 4px rgba(0,0,0,.6); } .app[theme="vaulttec"] .md-sel { background:#161511; color:#f1ead3; border-color:#000; border-radius:3px; }
+@container (max-width: 557px) { .md-p.off { flex-grow:1; } .md-hero { gap:14px; align-items:flex-start; } .md-art.md-xl { width:96px; height:96px; border-radius:12px; } .md-art.md-xl ha-icon { --mdc-icon-size:44px; } .md-t { font-size:1.2em; } }
 .favs { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px,1fr)); gap:8px; }
 .fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; align-items:center; justify-content:center; text-align:center; transition: transform .15s, background .2s; }
 .fav:hover { transform:translateY(-1px); }
@@ -4258,6 +4514,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 /* Páginas de dados em tela larga: cada linha fecha a largura toda, sem sobras */
 @container (min-width: 1000px) {
   .g-w { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-w .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
+  .g-md .t-md_agora { grid-column:span 8; } .g-md .t-md_spotify { grid-column:span 4; } .g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 6; } .g-te .t-te_comodo { grid-column:span calc(12 / var(--rn)); } .g-te .t-te_conforto { grid-column:span 7; } .g-te .t-te_umidos { grid-column:span 5; } .g-te .t-te_ano { grid-column:span 12; }
   .g-w .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
   .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
@@ -4278,6 +4535,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @container (min-width: 1000px) and (max-width: 1499px) { .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
 @container (min-width: 1500px) {
   .g-w { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-w .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
+  .g-md .t-md_agora { grid-column:span 40; } .g-md .t-md_spotify { grid-column:span 20; } .g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 24; grid-row:span var(--rl); } .g-te .t-te_comodo { grid-column:span calc(36 / var(--rn)); } .g-te .t-te_destaques { grid-column:span 36; order:2; } .g-te .t-te_comodo { order:1; }
   .g-te .t-te_conforto { grid-column:span 20; } .g-te .t-te_umidos { grid-column:span 14; } .g-te .t-te_ano { grid-column:span 26; }
   :is(.g-te, .g-en) .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }

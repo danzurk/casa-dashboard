@@ -95,3 +95,25 @@ Qualquer cartão aceita `theme_card`: um cartão do HA a usar no lugar dele num 
 - [x] Fase 2: timeline com filtros.
 - [ ] Fase 3: popup de luzes por divisão.
 - [ ] Fase 4: páginas de divisão completas.
+
+## Página Mídia
+
+Sem configuração, a página lista os `media_player` visíveis. Para juntar os vários cadastros de um mesmo aparelho e criar atalhos, use `media`:
+
+```yaml
+media:
+  spotify: media_player.spotify_exemplo
+  groups:
+    - name: TVs
+      icon: mdi:television
+      tv: true
+      devices:
+        - name: TV da sala
+          entities: [media_player.tv_sala, media_player.tv_sala_cast]
+          remote: remote.tv_sala   # ou "webostv" para LG webOS
+          apps:
+            - { name: YouTube, app: com.google.android.youtube.tv }
+            - { name: HDMI 1, source: HDMI 1 }
+```
+
+`media: false` esconde a página.
