@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.10.0";
+  const VERSION = "0.11.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -1161,7 +1161,11 @@
         net_quedas: this._tileNetQuedas,
         net_velocidade: this._tileNetVelocidade,
         net_rede: this._tileNetRede,
-        te_resumo: this._tileTeResumo,
+        te_casa: this._tileTeCasa,
+        te_destaques: this._tileTeDestaques,
+        te_conforto: this._tileTeConforto,
+        te_umidos: this._tileTeUmidos,
+        te_ano: this._tileTeAno,
         te_comodo: this._tileTeComodo,
         te_temp: this._tileTeTemp,
         te_umid: this._tileTeUmid,
@@ -1481,7 +1485,7 @@
         // Leitura do valor, conforme o que mede.
         let note = "", lvl = "";
         if (i.dc === "temperature") {
-          if (!filament) [note, lvl] = v < 16 ? ["frio", "cold"] : v > 27 ? ["quente", "warn"] : ["confortável", "ok"];
+          if (!filament) [note, lvl] = v < 18 ? ["frio", "cold"] : v > 24 ? ["quente", "warn"] : ["confortável", "ok"];
         } else if (i.dc === "humidity") {
           if (filament) [note, lvl] = v <= 20 ? ["seco", "ok"] : v <= 40 ? ["aceitável", "mid"] : ["úmido", "warn"];
           else [note, lvl] = v < 35 ? ["seco", "mid"] : v > 65 ? ["úmido", "warn"] : ["confortável", "ok"];
@@ -1992,8 +1996,12 @@
 
     _teTiles() {
       return [
-        { type: "te_resumo", span: 3 },
+        { type: "te_casa", span: 3 },
+        { type: "te_destaques", span: 3 },
         ...this._teRooms().map((r) => ({ type: "te_comodo", room: r.id })),
+        { type: "te_conforto", span: 2 },
+        { type: "te_umidos", span: 1 },
+        { type: "te_ano", span: 3 },
         { type: "te_temp", span: 3 },
         { type: "te_umid", span: 3 },
       ];
@@ -2039,26 +2047,153 @@
       return ((c && c.st && c.st[room[kind]]) || []).filter((x) => Number.isFinite(x.mean) && x.start >= room.since);
     }
 
-    _tileTeResumo() {
-      const rooms = this._teRooms().map((r) => ({ ...r, tv: this._teVal(r.t), hv: this._teVal(r.h) }));
-      const byT = rooms.filter((r) => r.tv !== null).sort((a, b) => b.tv - a.tv);
-      const byH = rooms.filter((r) => r.hv !== null).sort((a, b) => b.hv - a.hv);
-      const avg = this._teAvg("t"), avgH = this._teAvg("h");
+    _teColor(v) {
+      // Escala de temperatura: frio, neutro (21°) e quente. No Pip-Boy é uma escala só de verdes.
+      const T = [10, 15, 21, 26, 31];
+      const C = {
+        moderno: ["#2563c9", "#4f93e6", "#e9dcc3", "#f0934a", "#d9402f"],
+        pipboy: ["#0f5f28", "#1f9a43", "#3bff6b", "#9dffb4", "#e2ffe9"],
+        vaulttec: ["#1f4f96", "#7fa9dc", "#cdbf93", "#e08a3c", "#b8391a"],
+      }[this._theme];
+      const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const x = Math.min(Math.max(v, T[0]), T[4]);
+      const i = Math.min(T.findIndex((t, k) => k < 4 && x <= T[k + 1]), 3);
+      const f = (x - T[i]) / (T[i + 1] - T[i]);
+      const c = rgb(C[i]).map((q, k) => Math.round(q + (rgb(C[i + 1])[k] - q) * f));
+      const lum = c.map((q) => { const y = q / 255; return y <= 0.04045 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; });
+      const L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
+      return { bg: `rgb(${c.join(",")})`, ink: L > 0.2 ? "#10182b" : "#ffffff", stops: C };
+    }
+
+    _drop(frac, id, w = 40) {
+      // Gota que enche conforme a fração (0 a 1).
+      const y = 50 - 46 * Math.min(Math.max(frac, 0), 1);
+      return `<svg class="drop" viewBox="0 0 40 52" width="${w}" height="${w * 1.3}" aria-hidden="true">
+        <defs><clipPath id="dc-${id}"><path d="M20 2C20 2 4 21 4 34a16 16 0 0 0 32 0C36 21 20 2 20 2Z"/></clipPath></defs>
+        <path class="drop-bg" d="M20 2C20 2 4 21 4 34a16 16 0 0 0 32 0C36 21 20 2 20 2Z"/>
+        <g clip-path="url(#dc-${id})"><path class="drop-fill" d="M0 ${y.toFixed(1)}q10 -4 20 0t20 0V52H0Z"/></g>
+        <path class="drop-line" d="M20 2C20 2 4 21 4 34a16 16 0 0 0 32 0C36 21 20 2 20 2Z"/></svg>`;
+    }
+
+    _tileTeCasa() {
+      // Casa em corte: cada cômodo com a cor da sua temperatura, janela acesa se houver luz ligada, céu conforme a hora e o tempo.
+      const rooms = this._teRooms();
+      const areas = this._areas();
+      const conf = (this._config.climate || {}).floors;
+      const by = Object.fromEntries(areas.map((a) => [a.area_id, a]));
+      let floors = conf ? conf.map((f) => f.map((id) => by[id]).filter(Boolean)).filter((f) => f.length) : null;
+      if (!floors) {
+        const list = areas.slice(0, 8), n = Math.ceil(list.length / 2);
+        floors = list.length > 3 ? [list.slice(n), list.slice(0, n)] : [list];
+      }
       const w = this._config.weather && this._st(this._config.weather);
-      const out = w && !dead(w) ? parseFloat(w.attributes.temperature) : NaN;
-      const outH = w && !dead(w) ? parseFloat(w.attributes.humidity) : NaN;
-      const hot = byT[0], cold = byT[byT.length - 1];
-      const diff = avg !== null && Number.isFinite(out) ? avg - out : null;
-      const kpi = (label, val, unit, sub = "") =>
-        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
+      const ok = w && !dead(w);
+      const sun = this._st(this._config.sun || "sun.sun");
+      const hr = new Date().getHours();
+      const day = sun ? sun.state === "above_horizon" : hr >= 7 && hr < 19;
+      const cond = ok ? w.state : "";
+      const clouds = /cloud|rain|pour|snow|fog|light/.test(cond);
+      const rain = /rain|pour/.test(cond);
+      const out = ok ? parseFloat(w.attributes.temperature) : NaN;
+      const outH = ok ? parseFloat(w.attributes.humidity) : NaN;
+      const avg = this._teAvg("t");
+      const cell = (a) => {
+        const r = rooms.find((x) => x.id === a.area_id);
+        const v = r ? this._teVal(r.t) : null, h = r ? this._teVal(r.h) : null;
+        const c = v === null ? null : this._teColor(v);
+        const lit = this._lights(a.area_id).some((l) => l.state === "on");
+        return `<button class="hs-room ${c ? "" : "off"}" ${c ? `style="background:${c.bg};color:${c.ink}"` : ""} data-action="nav" data-view="area:${esc(a.area_id)}" title="Abrir ${esc(a.name)}">
+          <span class="hs-win ${lit ? "lit" : ""}"><i></i><i></i><i></i><i></i></span>
+          <span class="hs-name">${esc(a.name)}</span>
+          <span class="hs-t">${v === null ? "sem sensor" : `${num(v, 1)}°`}</span>
+          <span class="hs-h">${h === null ? "" : `${icon("water-percent", "mini")}${num(h, 0)}%`}</span>
+          ${icon(this._areaIcon(a), "hs-furn")}
+        </button>`;
+      };
+      const stops = this._teColor(20).stops;
       return `
-        ${this._head("Agora", "home-thermometer-outline")}
-        <div class="kpis">
-          ${kpi("Média da casa", num(avg, 1), "°C", diff === null ? "" : Math.abs(diff) < 0.5 ? "igual a lá fora" : `${num(Math.abs(diff), 1)}° ${diff > 0 ? "mais quente" : "mais fria"} que lá fora`)}
-          ${Number.isFinite(out) ? kpi("Lá fora", num(out, 1), "°C", Number.isFinite(outH) ? `umidade ${num(outH, 0)}%` : "") : ""}
-          ${byT.length > 1 ? kpi("Mais quente", num(hot.tv, 1), "°C", esc(hot.name)) + kpi("Mais frio", num(cold.tv, 1), "°C", esc(cold.name)) : ""}
-          ${avgH === null ? "" : kpi("Umidade da casa", num(avgH, 0), "%", byH.length > 1 ? `mais úmido: ${esc(byH[0].name)}, ${num(byH[0].hv, 0)}%` : "")}
-        </div>`;
+        <div class="hs ${day ? "day" : "night"}">
+          <svg class="hs-land" viewBox="0 0 900 200" preserveAspectRatio="none" aria-hidden="true">
+            <path class="l1" d="M0 120Q150 40 330 110T640 90T900 120V200H0Z"/><path class="l2" d="M0 160Q220 105 450 150T900 140V200H0Z"/>
+            <g class="tr"><path d="M70 172l24-62 24 62ZM118 176l17-46 17 46ZM780 170l26-68 26 68ZM838 176l16-44 16 44Z"/></g>
+          </svg>
+          <div class="hs-orb"></div>
+          ${day ? "" : `<div class="hs-stars">${[[8, 18], [20, 8], [31, 20], [44, 6], [57, 15], [68, 7], [90, 30], [14, 38], [73, 26]].map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join("")}</div>`}
+          ${clouds ? `<div class="hs-clouds">${icon("cloud", "c1")}${icon("cloud", "c2")}${icon("cloud", "c3")}</div>` : ""}
+          ${rain ? `<div class="hs-rain"></div>` : ""}
+          <div class="hs-out"><span class="hs-ol">Lá fora</span><b>${Number.isFinite(out) ? `${num(out, 1)}°` : "–"}</b>
+            <span>${esc((COND[cond] || ["Sem dados"])[0])}${Number.isFinite(outH) ? ` · ${num(outH, 0)}% de umidade` : ""}</span></div>
+          <div class="hs-house">
+            <div class="hs-roof"><svg viewBox="0 0 600 110" preserveAspectRatio="none" aria-hidden="true"><path class="chim" d="M452 12h44v66h-44Z"/><path class="roof" d="M300 4L596 106H4Z"/></svg>
+              <div class="hs-avg"><small>média da casa</small><b>${avg === null ? "–" : `${num(avg, 1)}°`}</b></div></div>
+            ${floors.map((f) => `<div class="hs-floor" style="--n:${f.length}">${f.map(cell).join("")}</div>`).join("")}
+          </div>
+          <div class="hs-ground"></div>
+        </div>
+        <div class="te-scale"><span>frio 10°</span><i style="background:linear-gradient(90deg, ${stops[0]} 0%, ${stops[1]} 24%, ${stops[2]} 52%, ${stops[3]} 76%, ${stops[4]} 100%)"></i><span>31° quente</span></div>`;
+    }
+
+    _teInsights() {
+      const rooms = this._teRooms().map((r) => ({ ...r, tv: this._teVal(r.t), hv: this._teVal(r.h) }));
+      const now = Date.now(), wk = now - 7 * 864e5;
+      const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+      const out = [];
+      // 1. Umidade: fração da semana acima de 65%, contra as semanas anteriores.
+      const hum = rooms.map((r) => {
+        const x = this._teRows("30d", r, "h");
+        const cur = x.filter((q) => q.start >= wk), old = x.filter((q) => q.start < wk);
+        const f = (a) => (a.length ? a.filter((q) => q.mean > 65).length / a.length : null);
+        return { r, n: cur.length, cur: f(cur), old: old.length > 168 ? f(old) : null };
+      }).filter((x) => x.n >= 48).sort((a, b) => b.cur - a.cur)[0];
+      if (hum) {
+        const p = Math.round(hum.cur * 100);
+        out.push(p >= 25
+          ? { ico: "water-alert-outline", lvl: p >= 50 ? "bad" : "warn", big: `${p}%`, t: `da semana com ar úmido: ${hum.r.name}`, s: `${hum.old === null ? "" : `Nas semanas anteriores: ${num(hum.old * 100, 0)}%. `}Vale arejar para evitar mofo.` }
+          : { ico: "water-check-outline", lvl: "ok", big: `${100 - p}%`, t: "da semana com umidade em ordem", s: `Mesmo no cômodo mais úmido: ${hum.r.name}.` });
+      }
+      // 2. Conforto agora.
+      const inz = rooms.filter((r) => r.tv !== null && r.hv !== null);
+      if (inz.length) {
+        const good = inz.filter((r) => r.tv >= 18 && r.tv <= 24 && r.hv >= 35 && r.hv <= 65);
+        const cold = inz.filter((r) => r.tv < 18).length, wet = inz.filter((r) => r.hv > 65).length, hot = inz.filter((r) => r.tv > 24).length;
+        const why = [cold && `${cold} abaixo de 18°`, hot && `${hot} acima de 24°`, wet && `${wet} com mais de 65% de umidade`].filter(Boolean).join(" · ");
+        out.push({ ico: good.length === inz.length ? "emoticon-happy-outline" : good.length ? "emoticon-neutral-outline" : "emoticon-sad-outline", lvl: good.length === inz.length ? "ok" : good.length ? "warn" : "bad",
+          big: `${good.length} de ${inz.length}`, t: "cômodos na zona de conforto agora", s: why || "Temperatura e umidade ideais." });
+      }
+      // 3. Semana atual contra a anterior.
+      const dif = rooms.map((r) => {
+        const x = this._teRows("30d", r, "t");
+        const a = x.filter((q) => q.start >= wk).map((q) => q.mean), b = x.filter((q) => q.start < wk && q.start >= wk - 7 * 864e5).map((q) => q.mean);
+        return a.length > 100 && b.length > 100 ? mean(a) - mean(b) : null;
+      }).filter((x) => x !== null);
+      if (dif.length) {
+        const d = mean(dif), flat = Math.abs(d) < 0.3;
+        out.push({ ico: flat ? "equal" : d > 0 ? "trending-up" : "trending-down", lvl: "", big: flat ? "estável" : `${d > 0 ? "+" : "−"}${num(Math.abs(d), 1)}°`, t: flat ? "a casa manteve a temperatura" : `a casa ${d > 0 ? "aqueceu" : "esfriou"} nesta semana`, s: "Últimos 7 dias contra os 7 anteriores." });
+      }
+      // 4. Quanto cada cômodo perde de noite (22h às 7h).
+      const loss = rooms.map((r) => {
+        const m = {};
+        this._teRows("30d", r, "t").forEach((q) => { const d = new Date(q.start); m[`${this._dayKey(d)}|${d.getHours()}`] = q.mean; });
+        const v = [];
+        for (let i = 1; i <= 14; i++) {
+          const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+          const e = new Date(d); e.setDate(e.getDate() + 1);
+          const x = m[`${this._dayKey(d)}|22`], y = m[`${this._dayKey(e)}|7`];
+          if (x !== undefined && y !== undefined) v.push(x - y);
+        }
+        return { r, n: v.length, d: mean(v) };
+      }).filter((x) => x.n >= 5).sort((a, b) => b.d - a.d);
+      if (loss.length && loss[0].d >= 0.3) out.push({ ico: "weather-night", lvl: "", big: `−${num(loss[0].d, 1)}°`, t: `queda por noite: ${loss[0].r.name}`, s: `Média das 22h às 7h${loss.length > 1 ? `. A menor é ${loss[loss.length - 1].r.name}: ${num(Math.max(loss[loss.length - 1].d, 0), 1)}°` : ""}.` });
+      return out;
+    }
+
+    _tileTeDestaques() {
+      this._teLoad("30d");
+      const loaded = ((this._teData || {})["30d"] || {}).st;
+      const list = this._teInsights();
+      return `${this._head("Destaques", "creation-outline")}
+        <div class="ins">${list.map((x) => `<div class="in ${x.lvl}"><span class="in-i">${icon(x.ico)}</span><b>${esc(x.big)}</b><span class="in-t">${esc(x.t)}</span><span class="muted small">${esc(x.s)}</span></div>`).join("")}</div>
+        ${loaded ? "" : `<p class="muted small">Carregando o histórico…</p>`}`;
     }
 
     _tileTeComodo(t) {
@@ -2072,19 +2207,127 @@
       // Tendência: agora contra a média de há uma hora.
       const ago = rows.filter((x) => Math.abs(x.start - (Date.now() - 36e5)) <= 6e5);
       const d = v !== null && ago.length ? v - ago.reduce((a, x) => a + x.mean, 0) / ago.length : null;
-      const trend = d === null ? "" : Math.abs(d) < 0.3 ? ["arrow-right", "estável na última hora"] : d > 0 ? ["arrow-up", `subiu ${num(d, 1)}° na última hora`] : ["arrow-down", `desceu ${num(-d, 1)}° na última hora`];
-      const note = v === null ? "sem dados" : v < 16 ? "frio" : v > 27 ? "quente" : "confortável";
-      const span = r.since > Date.now() - 864e5 ? `desde ${new Date(r.since).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "últimas 24 h";
+      const trend = d === null ? null : Math.abs(d) < 0.3 ? ["arrow-right", "estável"] : d > 0 ? ["arrow-up", `+${num(d, 1)}° em 1 h`] : ["arrow-down", `−${num(-d, 1)}° em 1 h`];
+      const note = v === null ? "sem dados" : v < 18 ? "frio" : v > 24 ? "quente" : "temperatura boa";
+      const Y = (x) => 112 - ((Math.min(Math.max(x, 8), 34) - 8) / 26) * 98;
+      const col = v === null ? "var(--muted)" : this._teColor(v).bg;
+      const thermo = `<svg class="thermo" viewBox="0 0 74 150" width="74" height="150" aria-hidden="true">
+          <rect class="th-ok" x="42" y="${Y(24).toFixed(1)}" width="4" height="${(Y(18) - Y(24)).toFixed(1)}" rx="2"/>
+          <rect class="th-tube" x="20" y="6" width="18" height="122" rx="9"/><circle class="th-tube" cx="29" cy="130" r="17"/>
+          ${v === null ? "" : `<rect x="24.5" y="${Y(v).toFixed(1)}" width="9" height="${(130 - Y(v)).toFixed(1)}" rx="4.5" fill="${col}"/><circle cx="29" cy="130" r="12.5" fill="${col}"/>`}
+          ${[10, 20, 30].map((q) => `<path class="th-tick" d="M40 ${Y(q).toFixed(1)}h9"/><text x="52" y="${(Y(q) + 3.5).toFixed(1)}">${q}</text>`).join("")}
+          ${min === null ? "" : `<path class="th-mm" d="M16 ${Y(min).toFixed(1)}h-6V${Y(max).toFixed(1)}h6"/>`}
+        </svg>`;
+      const span = r.since > Date.now() - 864e5 ? `desde ${new Date(r.since).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "em 24 h";
       return `
         ${this._head(r.name, r.icon, `<span class="chip">${note}</span>`)}
-        <div class="stat"><span class="big">${v === null ? "–" : num(v, 1)}<small>°C</small></span>
-          ${trend ? `<span class="delta">${icon(trend[0], "mini")}${trend[1]}</span>` : ""}</div>
-        <div class="en-mini">
-          <div><span class="muted small">Umidade</span><b>${h === null ? "–" : `${num(h, 0)}%`}</b></div>
-          <div><span class="muted small">Mínima</span><b>${min === null ? "–" : `${num(min, 1)}°`}</b></div>
-          <div><span class="muted small">Máxima</span><b>${max === null ? "–" : `${num(max, 1)}°`}</b></div>
-        </div>
-        <div class="muted small">mínima e máxima: ${esc(span)}</div>`;
+        <div class="rm">
+          ${thermo}
+          <div class="rm-c"><span class="big">${v === null ? "–" : num(v, 1)}<small>°C</small></span>
+            ${trend ? `<span class="delta">${icon(trend[0], "mini")}${trend[1]}</span>` : ""}
+            ${min === null ? "" : `<span class="muted small">de ${num(min, 1)}° a ${num(max, 1)}°<br>${esc(span)}</span>`}</div>
+          ${h === null ? "" : `<div class="rm-h">${this._drop(h / 100, `r${r.i}`, 50)}<b>${num(h, 0)}%</b><span class="muted small">${h > 65 ? "úmido" : h < 35 ? "seco" : "ideal"}</span></div>`}
+        </div>`;
+    }
+
+    _tileTeConforto() {
+      // Temperatura x umidade: onde cada cômodo está e por onde andou nas últimas 24 h.
+      this._teLoad("24h");
+      const rooms = this._teRooms().map((r) => ({ ...r, tv: this._teVal(r.t), hv: this._teVal(r.h) })).filter((r) => r.tv !== null && r.hv !== null);
+      if (!rooms.length) return null;
+      const from = Date.now() - 864e5;
+      const paths = rooms.map((r) => {
+        const hs = Object.fromEntries(this._teRows("24h", r, "h").map((x) => [x.start, x.mean]));
+        const p = this._teRows("24h", r, "t").filter((x) => x.start >= from && hs[x.start] !== undefined);
+        const g = []; // médias de meia hora, para o traço não tremer
+        for (let i = 0; i < p.length; i += 6) { const q = p.slice(i, i + 6); g.push([q.reduce((a, x) => a + x.mean, 0) / q.length, q.reduce((a, x) => a + hs[x.start], 0) / q.length]); }
+        g.push([r.tv, r.hv]);
+        return g;
+      });
+      const ts = paths.flat().map((x) => x[0]), hsAll = paths.flat().map((x) => x[1]);
+      const x0 = Math.min(14, Math.floor(Math.min(...ts)) - 1), x1 = Math.max(28, Math.ceil(Math.max(...ts)) + 1);
+      const y0 = Math.min(30, Math.floor(Math.min(...hsAll) / 10) * 10), y1 = Math.max(90, Math.ceil(Math.max(...hsAll) / 10) * 10);
+      const X = (v) => ((v - x0) / (x1 - x0)) * 100, Y = (v) => ((v - y0) / (y1 - y0)) * 100;
+      const lines = paths.map((p, i) => `<polyline class="s${rooms[i].i % 4}" points="${p.map((q) => `${(X(q[0]) * 10).toFixed(1)},${(1000 - Y(q[1]) * 10).toFixed(1)}`).join(" ")}"/>`).join("");
+      const left = rooms.reduce((a, b) => (b.tv < a.tv ? b : a));
+      const dots = rooms.map((r) => `<div class="cz-dot s${r.i % 4} ${rooms.length > 1 && r === left ? "l" : ""}" style="left:${X(r.tv).toFixed(2)}%;bottom:${Y(r.hv).toFixed(2)}%" data-tip="${esc(`${r.name}\n${num(r.tv, 1)}° e ${num(r.hv, 0)}% de umidade`)}"><i>${icon(r.icon)}</i><span>${esc(r.name)}</span></div>`).join("");
+      const xt = [], yt = [];
+      for (let v = Math.ceil(x0 / 2) * 2; v <= x1; v += 4) xt.push(v);
+      for (let v = y0 + 10; v < y1; v += 20) yt.push(v);
+      return `${this._head("Zona de conforto", "target", `<span class="muted small">agora e o caminho em 24 h</span>`)}
+        <div class="te-s"><div class="cz">
+          <span class="cz-q" style="left:10px;top:8px">frio e úmido</span><span class="cz-q" style="right:10px;top:8px">quente e úmido</span>
+          <span class="cz-q" style="left:10px;bottom:8px">frio e seco</span><span class="cz-q" style="right:10px;bottom:8px">quente e seco</span>
+          <div class="cz-ok" style="left:${X(18)}%;right:${100 - X(24)}%;bottom:${Y(35)}%;top:${100 - Y(65)}%">${icon("emoticon-happy-outline")}<b>confortável</b><span>18 a 24° · 35 a 65%</span></div>
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${dots}
+          ${xt.map((v) => `<span class="cz-x" style="left:${X(v)}%">${v}°</span>`).join("")}${yt.map((v) => `<span class="cz-y" style="bottom:${Y(v)}%">${v}%</span>`).join("")}
+        </div></div>`;
+    }
+
+    _tileTeUmidos() {
+      // Horas por dia acima de 65% em cada cômodo: uma gota por dia.
+      this._teLoad("30d");
+      const rooms = this._teRooms().filter((r) => r.h);
+      if (!rooms.length) return null;
+      const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); return d; });
+      const rowsH = rooms.map((r) => {
+        const by = {};
+        this._teRows("30d", r, "h").forEach((x) => { const k = this._dayKey(x.start); (by[k] = by[k] || []).push(x.mean > 65); });
+        return `<div class="um-n">${esc(r.name)}</div><div class="um-r">${days.map((d, i) => {
+          const v = by[this._dayKey(d)];
+          const n = v ? v.filter(Boolean).length : 0;
+          const tip = `${r.name}, ${d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "short" })}\n${v ? `${n} h com ar úmido${v.length < 23 ? ` (de ${v.length} h medidas)` : ""}` : "sem medições"}`;
+          return `<span class="um-d ${v ? "" : "none"}" data-tip="${esc(tip)}">${this._drop(n / 24, `u${r.i}-${i}`, 26)}<small>${v ? n : "–"}</small></span>`;
+        }).join("")}</div>`;
+      }).join("");
+      return `${this._head("Horas de ar úmido", "water-outline")}
+        <div class="um"><div class="um-r hd">${days.map((d, i) => `<span>${i === 6 ? "hoje" : ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]}</span>`).join("")}</div>${rowsH}</div>
+        <div class="muted small">Horas por dia acima de 65%. Gota cheia: o dia inteiro.</div>`;
+    }
+
+    _tileTeAno() {
+      this._teLoad("1a");
+      const loaded = ((this._teData || {})["1a"] || {}).st;
+      const all = this._teRooms().map((r) => ({ r, d: this._teRows("1a", r, "t") }));
+      const rooms = all.filter((x) => x.d.length >= 30);
+      const head = (right = "") => this._head("O ano em temperatura", "chart-donut", right);
+      if (!rooms.length) return `${head()}<p class="muted">${loaded ? "O anel aparece quando houver 30 dias de medições." : "Carregando…"}</p>`;
+      const cur = rooms.find((x) => x.r.id === this._teRoom) || rooms.slice().sort((a, b) => b.d.length - a.d.length)[0];
+      const d = cur.d;
+      const lo = Math.floor(Math.min(...d.map((x) => x.min)) / 5) * 5, hi = Math.ceil(Math.max(...d.map((x) => x.max)) / 5) * 5;
+      const R = (v) => 62 + ((v - lo) / (hi - lo)) * 98;
+      const ang = (t) => { const x = new Date(t), y0 = new Date(x.getFullYear(), 0, 1), y1 = new Date(x.getFullYear() + 1, 0, 1); return ((x - y0) / (y1 - y0)) * 2 * Math.PI - Math.PI / 2; };
+      const P = (a, r) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+      const fd = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      const bars = d.map((x) => {
+        const a = ang(x.start + 432e5), m = (R(x.max) + R(x.min)) / 2, l = Math.max(R(x.max) - R(x.min), 5) / 2;
+        return `<path d="M${P(a, m - l)}L${P(a, m + l)}" stroke="${this._teColor(x.mean).bg}" data-tip="${esc(`${fd(x.start)}\nmédia ${num(x.mean, 1)}°\nde ${num(x.min, 1)}° a ${num(x.max, 1)}°`)}"/>`;
+      }).join("");
+      const rings = [];
+      for (let v = lo; v <= hi; v += 5) rings.push(`<circle class="yr-g" r="${R(v).toFixed(1)}"/><text class="yr-gt" x="2" y="${(-R(v) + 3.5).toFixed(1)}">${v}°</text>`);
+      const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"].map((m, i) => { const [x, y] = P(((i + 0.5) / 12) * 2 * Math.PI - Math.PI / 2, 178).split(" "); return `<text class="yr-m" x="${x}" y="${+y + 4.5}">${m}</text>`; }).join("");
+      const ta = ang(Date.now());
+      const avg = d.reduce((a, x) => a + x.mean, 0) / d.length;
+      const hot = d.reduce((a, x) => (x.max > a.max ? x : a)), cold = d.reduce((a, x) => (x.min < a.min ? x : a));
+      const nC = d.filter((x) => x.mean < 18).length, nH = d.filter((x) => x.mean > 24).length, nO = d.length - nC - nH;
+      const seg = (n, v, label) => (n ? `<i style="flex:${n};background:${this._teColor(v).bg}" data-tip="${esc(`${label}: ${n} dias`)}"></i>` : "");
+      const fact = (ico, big, txt, v) => `<div class="yr-f"><span class="yr-i" style="background:${this._teColor(v).bg};color:${this._teColor(v).ink}">${icon(ico)}</span><div><b>${big}</b><span class="muted small">${txt}</span></div></div>`;
+      const pills = rooms.length > 1 ? `<div class="pills">${rooms.map((x) => `<button class="pill ${x === cur ? "on" : ""}" data-action="te-room" data-v="${esc(x.r.id)}">${esc(x.r.name)}</button>`).join("")}</div>` : "";
+      const few = all.filter((x) => x.d.length < 30).map((x) => x.r.name);
+      return `${head(pills)}
+        <div class="yr">
+          <svg viewBox="-192 -192 384 384" role="img" aria-label="${esc(`${cur.r.name}: média de ${num(avg, 1)}° em 12 meses, de ${num(cold.min, 1)}° a ${num(hot.max, 1)}°`)}">
+            ${rings.join("")}<g class="yr-b">${bars}</g><path class="yr-now" d="M${P(ta, 58)}L${P(ta, 166)}"/>${months}
+            <text class="yr-c" y="4">${num(avg, 1)}°</text><text class="yr-s" y="22">média de 12 meses</text></svg>
+          <div class="yr-r">
+            ${fact("fire", `${num(hot.max, 1)}°`, `o mais quente, em ${fd(hot.start)}`, hot.max)}
+            ${fact("snowflake", `${num(cold.min, 1)}°`, `o mais frio, em ${fd(cold.start)}`, cold.min)}
+            <div class="yr-d"><span class="muted small">${d.length} dias medidos, pela média do dia</span>
+              <div class="yr-bar">${seg(nC, 14, "Frios, abaixo de 18°")}${seg(nO, 21, "Confortáveis, de 18 a 24°")}${seg(nH, 28, "Quentes, acima de 24°")}</div>
+              <div class="yr-l"><span><b>${nC}</b> frios</span><span><b>${nO}</b> confortáveis</span><span><b>${nH}</b> quentes</span></div></div>
+            <span class="muted small">Cada traço é um dia, da mínima à máxima. O traço longo marca hoje.${few.length ? ` ${esc(few.join(" e "))}: ainda sem 30 dias de medições.` : ""}</span>
+          </div>
+        </div>`;
     }
 
     _teChart(kind) {
@@ -2862,6 +3105,10 @@
           el.classList.add("flash");
           setTimeout(() => el.classList.remove("flash"), 600);
           break;
+        case "te-room":
+          this._teRoom = el.dataset.v;
+          this._render();
+          break;
         case "te-range":
           this._teRange = el.dataset.v;
           this._render();
@@ -3254,6 +3501,88 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .ln-plot { height:200px; }
 .ln-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .ln { fill:none; stroke:var(--c0); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
+/* temperaturas: infográfico */
+.app { --water:#338ced; --good:#4cc38a; }
+.app[theme="pipboy"] { --water:#3bff6b; --good:#3bff6b; }
+.app[theme="vaulttec"] { --water:#1f4f96; --good:#00806a; }
+.hs { position:relative; overflow:hidden; border-radius:var(--radius-sm); padding:18px 18px 0; color:#fff; isolation:isolate; min-height:380px; display:flex; flex-direction:column; justify-content:flex-end; }
+.hs.day { background:linear-gradient(#2a68b0, #8dbde6); --h1:#5f9c74; --h2:#3f7d58; --tr:#2c5f43; --orb:#ffd35c; }
+.hs.night { background:linear-gradient(#0a1030, #2b3a72); --h1:#27396a; --h2:#1b2a52; --tr:#121d3d; --orb:#f1efe0; }
+.app[theme="pipboy"] .hs { background:repeating-linear-gradient(0deg, rgba(59,255,107,.05) 0 1px, transparent 1px 4px), #021a07; --h1:#062a0d; --h2:#0a3a14; --tr:#0f5f28; --orb:#3bff6b; color:var(--text); border:1px solid var(--card-border); }
+.app[theme="vaulttec"] .hs { border:2px solid var(--n); }
+.app[theme="vaulttec"] .hs.day { background:#7fa9dc; --h1:#4c7dbd; --h2:#1f4f96; --tr:#0e2347; --orb:#f5c518; color:#0e2347; }
+.app[theme="vaulttec"] .hs.night { background:#143a72; --h1:#1f4f96; --h2:#0f2d5c; --tr:#0e2347; --orb:#f4ecd2; color:#f4ecd2; }
+.hs-land { position:absolute; left:0; right:0; bottom:0; width:100%; height:62%; z-index:-1; }
+.hs-land .l1 { fill:var(--h1); } .hs-land .l2 { fill:var(--h2); } .hs-land .tr { fill:var(--tr); }
+.hs-orb { position:absolute; right:7%; top:22px; width:54px; height:54px; border-radius:50%; background:var(--orb); z-index:-2; }
+.hs.day .hs-orb { box-shadow:0 0 0 12px color-mix(in srgb, var(--orb) 28%, transparent); }
+.hs-stars i { position:absolute; width:3px; height:3px; border-radius:50%; background:#fff; opacity:.75; z-index:-2; }
+.hs-clouds ha-icon { position:absolute; color:#fff; opacity:.82; z-index:-2; }
+.hs.night .hs-clouds ha-icon { color:#8f9cc9; opacity:.6; }
+.app[theme="pipboy"] .hs-clouds ha-icon { color:#1f9a43; } .app[theme="pipboy"] .hs-stars i { background:var(--accent); }
+.hs-clouds .c1 { --mdc-icon-size:84px; right:3%; top:38px; } .hs-clouds .c2 { --mdc-icon-size:58px; right:22%; top:14px; } .hs-clouds .c3 { --mdc-icon-size:46px; left:38%; top:20px; }
+.hs-rain { position:absolute; inset:0; z-index:-1; opacity:.5; background:repeating-linear-gradient(105deg, transparent 0 16px, rgba(255,255,255,.55) 16px 17px, transparent 17px 31px); -webkit-mask-image:repeating-linear-gradient(#000 0 12px, transparent 12px 26px); mask-image:repeating-linear-gradient(#000 0 12px, transparent 12px 26px); }
+.hs-out { position:absolute; left:20px; top:16px; display:flex; flex-direction:column; line-height:1.2; }
+.hs-out b { font-family:var(--font-head); font-size:2.5em; font-weight:600; line-height:1.05; }
+.hs-out span { font-size:.86em; }
+.hs-house { width:min(620px, 100%); margin:64px auto 0; position:relative; }
+.hs-roof { position:relative; height:104px; margin:0 -14px -2px; }
+.hs-roof svg { width:100%; height:100%; display:block; }
+.hs-roof .roof { fill:#a4493a; } .hs-roof .chim { fill:#7d362b; }
+.app[theme="pipboy"] .hs-roof .roof, .app[theme="pipboy"] .hs-roof .chim { fill:#021a07; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; }
+.app[theme="vaulttec"] .hs-roof .roof { fill:#f5c518; stroke:#0e2347; stroke-width:2; vector-effect:non-scaling-stroke; } .app[theme="vaulttec"] .hs-roof .chim { fill:#b8391a; stroke:#0e2347; stroke-width:2; vector-effect:non-scaling-stroke; }
+.hs-avg { position:absolute; left:0; right:0; bottom:9px; text-align:center; display:flex; flex-direction:column; line-height:1.1; color:#fff; }
+.hs-avg b { font-family:var(--font-head); font-size:1.7em; font-weight:600; } .hs-avg small { font-size:.76em; }
+.app[theme="pipboy"] .hs-avg { color:var(--text); } .app[theme="vaulttec"] .hs-avg { color:#0e2347; }
+.hs-floor { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:5px; padding:5px 5px 0; background:#ece7dc; }
+.hs-floor:last-child { padding-bottom:5px; }
+.app[theme="pipboy"] .hs-floor { background:#0f5f28; gap:2px; padding:2px 2px 0; } .app[theme="pipboy"] .hs-floor:last-child { padding-bottom:2px; }
+.app[theme="vaulttec"] .hs-floor { background:#0e2347; gap:3px; padding:3px 3px 0; } .app[theme="vaulttec"] .hs-floor:last-child { padding-bottom:3px; }
+.hs-room { position:relative; overflow:hidden; min-height:112px; padding:10px 12px; display:flex; flex-direction:column; align-items:flex-start; text-align:left; border-radius:2px; min-width:0; }
+.hs-room > * { text-shadow:none !important; }
+.hs-room.off { background:#59617a; color:#fff; } .app[theme="pipboy"] .hs-room.off { background:#03210a; color:var(--muted); } .app[theme="vaulttec"] .hs-room.off { background:#b9b08f; color:#0e2347; }
+.hs-name { font-size:.84em; padding-right:32px; line-height:1.15; }
+.hs-t { font-family:var(--font-head); font-size:1.8em; font-weight:600; line-height:1.15; margin-top:auto; } .hs-room.off .hs-t { font-size:.82em; font-family:var(--font); font-weight:400; }
+.hs-h { font-size:.84em; display:inline-flex; align-items:center; }
+.hs-furn { --mdc-icon-size:62px; position:absolute; right:-4px; bottom:-8px; opacity:.2; }
+.hs-win { position:absolute; right:10px; top:10px; width:24px; height:28px; display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; background:rgba(16,24,43,.55); border-radius:2px; }
+.hs-win i { background:rgba(16,24,43,.55); } .hs-win.lit i { background:#ffe28a; } .app[theme="pipboy"] .hs-win.lit i { background:#d8ffe0; }
+.hs-ground { flex:none; height:16px; margin:0 -18px; background:var(--tr); }
+.te-scale { display:flex; align-items:center; gap:10px; font-size:.78em; color:var(--muted); } .te-scale i { flex:1; height:8px; border-radius:99px; }
+.ins { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; }
+.in { --ic:var(--accent); position:relative; overflow:hidden; display:flex; flex-direction:column; gap:3px; padding:16px; border-radius:var(--radius-sm); background:var(--soft); }
+.in.bad { --ic:#e5484d; } .in.warn { --ic:#f5a524; } .in.ok { --ic:var(--good); }
+.app[theme="pipboy"] .in { --ic:var(--accent); border:1px solid var(--card-border); } .app[theme="vaulttec"] .in { border:2px solid var(--n); }
+.in-i { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--ic) 22%, transparent); color:var(--ic); margin-bottom:6px; } .in-i ha-icon { --mdc-icon-size:26px; }
+.app[theme="vaulttec"] .in-i { background:var(--ic); color:#0e2347; border:2px solid var(--n); } .app[theme="vaulttec"] .in.bad .in-i { color:#fff; }
+.in b { font-family:var(--font-head); font-size:1.9em; font-weight:600; line-height:1.05; } .in-t { line-height:1.3; }
+.rm { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.thermo { flex:none; } .thermo text { font-size:10px; fill:var(--muted); font-family:var(--font); }
+.th-tube { fill:color-mix(in srgb, var(--text) 14%, var(--tip-bg, #171b2e)); } .app[theme="pipboy"] .th-tube { fill:#0a3a14; } .app[theme="vaulttec"] .th-tube { fill:#d6caa5; }
+.th-tick { stroke:var(--muted); stroke-width:1; } .th-mm { fill:none; stroke:var(--text); stroke-width:1.5; } .th-ok { fill:var(--good); }
+.rm-c { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; } .rm-h { display:flex; flex-direction:column; align-items:center; gap:3px; } .rm-h b { font-family:var(--font-head); font-size:1.15em; }
+.drop { display:block; } .drop-bg { fill:color-mix(in srgb, var(--water) 16%, transparent); } .drop-fill { fill:var(--water); } .drop-line { fill:none; stroke:var(--water); stroke-width:1.5; }
+.cz { position:relative; height:300px; margin:0 0 20px 34px; border-radius:var(--radius-sm); background:var(--soft); }
+.cz svg { position:absolute; inset:0; width:100%; height:100%; } .cz polyline { fill:none; stroke:var(--c); stroke-width:2; opacity:.55; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
+.cz-ok { position:absolute; border-radius:14px; border:2px solid var(--good); background:color-mix(in srgb, var(--good) 18%, transparent); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:.86em; line-height:1.3; overflow:hidden; } .cz-ok ha-icon { --mdc-icon-size:34px; color:var(--good); } .cz-ok span { font-size:.88em; color:var(--muted); }
+.app[theme="pipboy"] .cz-ok { border-radius:0; }
+.cz-q { position:absolute; font-size:.76em; color:var(--muted); }
+.cz-dot { position:absolute; width:0; height:0; } .cz-dot i { position:absolute; left:-15px; top:-15px; width:30px; height:30px; border-radius:50%; background:var(--c); color:#10182b; display:grid; place-items:center; box-shadow:0 0 0 3px var(--tip-bg, #171b2e); } .cz-dot i ha-icon { --mdc-icon-size:18px; }
+.app[theme="pipboy"] .cz-dot i { box-shadow:0 0 0 3px #021a07; } .app[theme="vaulttec"] .cz-dot i { box-shadow:0 0 0 2px var(--n); color:#fff; }
+.cz-dot span { position:absolute; left:21px; top:-9px; white-space:nowrap; font-size:.84em; font-weight:600; line-height:18px; padding:0 5px; border-radius:6px; background:color-mix(in srgb, var(--tip-bg, #171b2e) 78%, transparent); } .app[theme="pipboy"] .cz-dot span { background:#021a07; } .app[theme="vaulttec"] .cz-dot span { background:#f4ecd2; } .cz-dot.l span { left:auto; right:21px; }
+.cz-x { position:absolute; top:100%; transform:translateX(-50%); margin-top:4px; font-size:.7em; color:var(--muted); } .cz-y { position:absolute; right:100%; transform:translateY(50%); margin-right:6px; font-size:.7em; color:var(--muted); }
+.um { display:flex; flex-direction:column; gap:6px; } .um-n { font-size:.84em; margin-top:6px; } .um-r { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); justify-items:center; } .um-r.hd { font-size:.72em; color:var(--muted); }
+.um-d { display:flex; flex-direction:column; align-items:center; gap:2px; } .um-d small { font-size:.76em; } .um-d.none { opacity:.35; }
+.yr { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); gap:28px; align-items:center; } .yr > svg { width:100%; max-width:470px; margin:auto; display:block; }
+.yr-b path { stroke-width:2.3; stroke-linecap:round; } .yr-b path:hover { stroke-width:5; } .yr-g { fill:none; stroke:var(--card-border); stroke-width:.7; } .app[theme="vaulttec"] .yr-g { stroke:rgba(14,35,71,.25); }
+.yr text { font-family:var(--font); fill:var(--muted); text-anchor:middle; } .yr-gt { font-size:8.5px; paint-order:stroke; stroke:var(--tip-bg, #171b2e); stroke-width:3px; } .app[theme="pipboy"] .yr-gt { stroke:#021a07; } .app[theme="vaulttec"] .yr-gt { stroke:#f4ecd2; }
+.yr-m { font-size:13px; } .yr .yr-c { font-family:var(--font-head); font-size:30px; font-weight:600; fill:var(--text); } .yr .yr-s { font-size:9.5px; } .yr-now { stroke:var(--text); stroke-width:1.5; }
+.yr-r { display:flex; flex-direction:column; gap:16px; } .yr-f { display:flex; align-items:center; gap:14px; } .yr-f div { display:flex; flex-direction:column; } .yr-f b { font-family:var(--font-head); font-size:1.8em; font-weight:600; line-height:1.1; }
+.yr-i { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; flex:none; } .yr-i ha-icon { --mdc-icon-size:26px; }
+.yr-d { display:flex; flex-direction:column; gap:6px; } .yr-bar { display:flex; gap:2px; height:20px; } .yr-bar i { border-radius:4px; } .yr-l { display:flex; justify-content:space-between; gap:8px; font-size:.84em; }
+.t-te_ano .tile-head { flex-wrap:wrap; gap:8px; }
+@container (max-width: 700px) { .yr { grid-template-columns:minmax(0, 1fr); } }
+@container (max-width: 557px) { .hs { padding:16px 10px 0; } .hs-ground { margin:0 -10px; } .hs-house { margin-top:92px; } .hs-roof { margin:0 -6px -2px; height:84px; } .hs-room { padding:8px; min-height:104px; } .hs-t { font-size:1.45em; } .hs-name { font-size:.76em; padding-right:26px; } .hs-win { right:6px; top:6px; width:20px; height:24px; } .cz { height:280px; } .cz-ok span { display:none; } .hs-clouds .c2, .hs-clouds .c3 { display:none; } .hs-clouds .c1 { --mdc-icon-size:52px; top:44px; } .hs-orb { width:42px; height:42px; } .hs-furn { --mdc-icon-size:40px; } .hs-out span { max-width:230px; } .ins { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; } .in { padding:12px; } .in b { font-size:1.6em; } .in-i { width:36px; height:36px; } .in-i ha-icon { --mdc-icon-size:21px; } }
 .te-s { display:flex; flex-direction:column; gap:12px; }
 .te-s .chart { padding-bottom:18px; }
 .te-s .ln { stroke:var(--c); }
@@ -3510,6 +3839,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .grid > .tile:nth-child(7n+5) { --hc:var(--c6); }
 .app[theme="vaulttec"] .grid > .tile:nth-child(7n+6) { --hc:var(--c5); }
 .app[theme="vaulttec"] .grid > .tile:nth-child(7n+7) { --hc:var(--c7); }
+.app[theme="vaulttec"] .grid > .tile:nth-child(7n+5) .tile-head h3 { color:#f4ecd2; }
 .app[theme="vaulttec"] h3 { font-family:"Righteous", sans-serif; font-weight:400; letter-spacing:.08em; text-transform:uppercase; color:#0e2347; }
 .app[theme="vaulttec"] .tile-head .chip { background:#f4ecd2; color:#0e2347; border:2px solid #0e2347; }
 .app[theme="vaulttec"] .big { font-family:"Righteous", serif; font-weight:400; }
