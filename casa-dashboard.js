@@ -9,25 +9,25 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.15.0";
+  const VERSION = "0.16.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
   const BASE = ((new Error().stack || "").match(/(https?:\/\/[^\s()]*\/)casa-dashboard\.js/) || [, "/hacsfiles/casa-dashboard/"])[1];
-  let vtPieces = null; // promessa com o CSS das variáveis --i-*
-  const loadPieces = () => vtPieces || (vtPieces = new Promise((ok, no) => {
+  const pieceLoads = {}; // arquivo de imagens -> promessa com o CSS das variáveis
+  const loadPieces = (file, global, prefix) => pieceLoads[file] || (pieceLoads[file] = new Promise((ok, no) => {
     const el = document.createElement("script");
-    el.src = `${BASE}vault-tec-pecas.js?v=${VERSION}`;
+    el.src = `${BASE}${file}?v=${VERSION}`;
     el.onload = () => {
-      const vars = Object.entries(window.casaVaultPecas || {}).map(([k, b64]) => {
+      const vars = Object.entries(window[global] || {}).map(([k, b64]) => {
         const bin = atob(b64), u = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        return `--i-${k}:url("${URL.createObjectURL(new Blob([u], { type: "image/webp" }))}");`;
+        return `--${prefix}-${k}:url("${URL.createObjectURL(new Blob([u], { type: "image/webp" }))}");`;
       }).join("");
-      delete window.casaVaultPecas;
+      delete window[global];
       ok(`.app{${vars}}`);
     };
-    el.onerror = () => { vtPieces = null; el.remove(); no(new Error("vault-tec-pecas.js não carregou")); };
+    el.onerror = () => { delete pieceLoads[file]; el.remove(); no(new Error(`${file} não carregou`)); };
     document.head.appendChild(el);
   }));
 
@@ -603,7 +603,7 @@
     _vtLoad() {
       if (this._theme !== "vaulttec" || this._vtAsked) return;
       this._vtAsked = true;
-      loadPieces()
+      loadPieces("vault-tec-pecas.js", "casaVaultPecas", "i")
         .then((css) => {
           const st = document.createElement("style");
           st.textContent = css;
@@ -620,6 +620,21 @@
           this._schedule();
           setTimeout(() => { this._vtAsked = false; this._schedule(); }, 30000);
         });
+    }
+
+    _roomsLoad() {
+      // Imagens dos ambientes da casa em corte. Sem elas, os cômodos ficam só com a cor da temperatura.
+      if (this._roomsAsked) return;
+      this._roomsAsked = true;
+      loadPieces("casa-comodos.js", "casaComodos", "r")
+        .then((css) => { const st = document.createElement("style"); st.textContent = css; this._root.appendChild(st); })
+        .catch(() => setTimeout(() => { this._roomsAsked = false; this._schedule(); }, 30000));
+    }
+
+    _roomKind(a) {
+      const k = `${this._areaIcon(a)} ${a.name}`.toLowerCase();
+      const m = [["sala", /sofa|sala|living/], ["quarto", /bed|quarto|suite|suíte/], ["escritorio", /desk|escrit|office/], ["oficina", /tool|wrench|oficina|garage/], ["cozinha", /counter|cozinha|kitchen|fridge/], ["corredor", /door|corredor|hall/]].find((x) => x[1].test(k));
+      return m ? m[0] : "vazio";
     }
 
     _pc(name, cls, extra = "") {
@@ -1109,7 +1124,10 @@
         this._tileHtml = [];
         content.innerHTML = "";
         const grid = document.createElement("div");
-        grid.className = "grid";
+        grid.className = `grid${view === "dados:temperaturas" ? " g-te" : ""}`;
+        const nr = Math.max(tiles.filter((t) => t.type === "te_comodo").length, 1);
+        grid.style.setProperty("--rn", Math.min(nr, 4));
+        grid.style.setProperty("--rl", Math.ceil(nr / 4) + 1);
         this._tileEls = tiles.map((t) => {
           const w = document.createElement("div");
           const span = Math.min(Math.max(parseInt(t.span || 1, 10), 1), 3);
@@ -2293,8 +2311,8 @@
     _teTiles() {
       return [
         { type: "te_casa", span: 3 },
-        { type: "te_destaques", span: 3 },
         ...this._teRooms().map((r) => ({ type: "te_comodo", room: r.id })),
+        { type: "te_destaques", span: 3 },
         { type: "te_conforto", span: 2 },
         { type: "te_umidos", span: 1 },
         { type: "te_ano", span: 3 },
@@ -2372,7 +2390,9 @@
     }
 
     _tileTeCasa() {
-      // Casa em corte: cada cômodo com a cor da sua temperatura, janela acesa se houver luz ligada, céu conforme a hora e o tempo.
+      // Casa em corte: cada cômodo é um ambiente 3D tingido pela sua temperatura, com a luz acesa ou apagada como na casa.
+      this._roomsLoad();
+      const used = {};
       const rooms = this._teRooms();
       const areas = this._areas();
       const conf = (this._config.climate || {}).floors;
@@ -2388,7 +2408,6 @@
       const hr = new Date().getHours();
       const day = sun ? sun.state === "above_horizon" : hr >= 7 && hr < 19;
       const cond = ok ? w.state : "";
-      const clouds = /cloud|rain|pour|snow|fog|light/.test(cond);
       const rain = /rain|pour/.test(cond);
       const out = ok ? parseFloat(w.attributes.temperature) : NaN;
       const outH = ok ? parseFloat(w.attributes.humidity) : NaN;
@@ -2398,32 +2417,28 @@
         const v = r ? this._teVal(r.t) : null, h = r ? this._teVal(r.h) : null;
         const c = v === null ? null : this._teColor(v);
         const lit = this._lights(a.area_id).some((l) => l.state === "on");
-        return `<button class="hs-room ${c ? "" : "off"}" ${c ? `style="background:${c.bg};color:${c.ink}"` : ""} data-action="nav" data-view="area:${esc(a.area_id)}" title="Abrir ${esc(a.name)}">
-          <span class="hs-win ${lit ? "lit" : ""}"><i></i><i></i><i></i><i></i></span>
+        const kind = this._roomKind(a);
+        used[kind] = (used[kind] || 0) + 1;
+        const img = `${kind}-${lit ? (day ? "on" : "noite") : "off"}`;
+        return `<button class="hs-room ${c ? "" : "off"} ${lit ? "lit" : ""} ${used[kind] % 2 ? "" : "flip"}" ${c ? `style="--tc:${c.bg}"` : ""} data-action="nav" data-view="area:${esc(a.area_id)}" title="Abrir ${esc(a.name)}${lit ? " (luz acesa)" : ""}">
+          <i class="hs-img" style="background-image:var(--r-${img}, none)"></i>
+          <i class="hs-sh"></i>
           <span class="hs-name">${esc(a.name)}</span>
-          <span class="hs-t">${v === null ? "sem sensor" : `${num(v, 1)}°`}</span>
-          <span class="hs-h">${h === null ? "" : `${icon("water-percent", "mini")}${num(h, 0)}%`}</span>
-          ${icon(this._areaIcon(a), "hs-furn")}
+          ${v === null ? `<span class="hs-no">sem sensor</span>` : `<span class="hs-t">${num(v, 1)}°</span>`}
+          ${h === null ? "" : `<span class="hs-h">${icon("water-percent", "mini")}${num(h, 0)}%</span>`}
         </button>`;
       };
       const stops = this._teColor(20).stops;
       return `
-        <div class="hs ${day ? "day" : "night"}">
-          <svg class="hs-land" viewBox="0 0 900 200" preserveAspectRatio="none" aria-hidden="true">
-            <path class="l1" d="M0 120Q150 40 330 110T640 90T900 120V200H0Z"/><path class="l2" d="M0 160Q220 105 450 150T900 140V200H0Z"/>
-            <g class="tr"><path d="M70 172l24-62 24 62ZM118 176l17-46 17 46ZM780 170l26-68 26 68ZM838 176l16-44 16 44Z"/></g>
-          </svg>
-          <div class="hs-orb"></div>
-          ${day ? "" : `<div class="hs-stars">${[[8, 18], [20, 8], [31, 20], [44, 6], [57, 15], [68, 7], [90, 30], [14, 38], [73, 26]].map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join("")}</div>`}
-          ${clouds ? `<div class="hs-clouds">${icon("cloud", "c1")}${icon("cloud", "c2")}${icon("cloud", "c3")}</div>` : ""}
+        <div class="hs ${day ? "dia" : "noite"}">
+          ${day ? "" : `<div class="hs-stars">${[[4, 30], [11, 62], [23, 18], [31, 48], [40, 22], [47, 66], [56, 30], [64, 14], [73, 52], [88, 24], [95, 58]].map(([x, y]) => `<i style="left:${x}%;top:${y}px"></i>`).join("")}</div>`}
           ${rain ? `<div class="hs-rain"></div>` : ""}
-          <div class="hs-out"><span class="hs-ol">Lá fora</span><b>${Number.isFinite(out) ? `${num(out, 1)}°` : "–"}</b>
-            <span>${esc((COND[cond] || ["Sem dados"])[0])}${Number.isFinite(outH) ? ` · ${num(outH, 0)}% de umidade` : ""}</span></div>
-          <div class="hs-house">
-            <div class="hs-roof"><svg viewBox="0 0 600 110" preserveAspectRatio="none" aria-hidden="true"><path class="chim" d="M452 12h44v66h-44Z"/><path class="roof" d="M300 4L596 106H4Z"/></svg>
-              <div class="hs-avg"><small>média da casa</small><b>${avg === null ? "–" : `${num(avg, 1)}°`}</b></div></div>
-            ${floors.map((f) => `<div class="hs-floor" style="--n:${f.length}">${f.map(cell).join("")}</div>`).join("")}
+          <div class="hs-sky">
+            <div class="hs-out">${icon((COND[cond] || [, "weather-cloudy"])[1])}<div><span>Lá fora</span><b>${Number.isFinite(out) ? `${num(out, 1)}°` : "–"}</b>
+              <span>${esc((COND[cond] || ["Sem dados"])[0])}${Number.isFinite(outH) ? ` · ${num(outH, 0)}% de umidade` : ""}</span></div></div>
+            <div class="hs-avg"><span>Média da casa</span><b>${avg === null ? "–" : `${num(avg, 1)}°`}</b></div>
           </div>
+          <div class="hs-house">${floors.map((f) => `<div class="hs-floor" style="--n:${f.length}">${f.map(cell).join("")}</div>`).join("")}</div>
           <div class="hs-ground"></div>
         </div>
         <div class="te-scale"><span>frio 10°</span><i style="background:linear-gradient(90deg, ${stops[0]} 0%, ${stops[1]} 24%, ${stops[2]} 52%, ${stops[3]} 76%, ${stops[4]} 100%)"></i><span>31° quente</span></div>`;
@@ -2553,7 +2568,7 @@
       const X = (v) => ((v - x0) / (x1 - x0)) * 100, Y = (v) => ((v - y0) / (y1 - y0)) * 100;
       const lines = paths.map((p, i) => `<polyline class="s${rooms[i].i % 4}" points="${p.map((q) => `${(X(q[0]) * 10).toFixed(1)},${(1000 - Y(q[1]) * 10).toFixed(1)}`).join(" ")}"/>`).join("");
       const left = rooms.reduce((a, b) => (b.tv < a.tv ? b : a));
-      const dots = rooms.map((r) => `<div class="cz-dot s${r.i % 4} ${rooms.length > 1 && r === left ? "l" : ""}" style="left:${X(r.tv).toFixed(2)}%;bottom:${Y(r.hv).toFixed(2)}%" data-tip="${esc(`${r.name}\n${num(r.tv, 1)}° e ${num(r.hv, 0)}% de umidade`)}"><i>${icon(r.icon)}</i><span>${esc(r.name)}</span></div>`).join("");
+      const dots = rooms.map((r) => `<div class="cz-dot s${r.i % 4} ${rooms.length > 1 && r === left ? "l" : rooms.some((o) => o.tv > r.tv && X(o.tv) - X(r.tv) < 24 && Math.abs(Y(o.hv) - Y(r.hv)) < 9) ? "u" : ""}" style="left:${X(r.tv).toFixed(2)}%;bottom:${Y(r.hv).toFixed(2)}%" data-tip="${esc(`${r.name}\n${num(r.tv, 1)}° e ${num(r.hv, 0)}% de umidade`)}"><i>${icon(r.icon)}</i><span>${esc(r.name)}</span></div>`).join("");
       const xt = [], yt = [];
       for (let v = Math.ceil(x0 / 2) * 2; v <= x1; v += 4) xt.push(v);
       for (let v = y0 + 10; v < y1; v += 20) yt.push(v);
@@ -3964,47 +3979,29 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app { --water:#338ced; --good:#4cc38a; }
 .app[theme="pipboy"] { --water:#3bff6b; --good:#3bff6b; }
 
-.hs { position:relative; overflow:hidden; border-radius:var(--radius-sm); padding:18px 18px 0; color:#fff; isolation:isolate; min-height:380px; display:flex; flex-direction:column; justify-content:flex-end; }
-.hs.day { background:linear-gradient(#2a68b0, #8dbde6); --h1:#5f9c74; --h2:#3f7d58; --tr:#2c5f43; --orb:#ffd35c; }
-.hs.night { background:linear-gradient(#0a1030, #2b3a72); --h1:#27396a; --h2:#1b2a52; --tr:#121d3d; --orb:#f1efe0; }
-.app[theme="pipboy"] .hs { background:repeating-linear-gradient(0deg, rgba(59,255,107,.05) 0 1px, transparent 1px 4px), #021a07; --h1:#062a0d; --h2:#0a3a14; --tr:#0f5f28; --orb:#3bff6b; color:var(--text); border:1px solid var(--card-border); }
-
-.hs-land { position:absolute; left:0; right:0; bottom:0; width:100%; height:62%; z-index:-1; }
-.hs-land .l1 { fill:var(--h1); } .hs-land .l2 { fill:var(--h2); } .hs-land .tr { fill:var(--tr); }
-.hs-orb { position:absolute; right:7%; top:22px; width:54px; height:54px; border-radius:50%; background:var(--orb); z-index:-2; }
-.hs.day .hs-orb { box-shadow:0 0 0 12px color-mix(in srgb, var(--orb) 28%, transparent); }
-.hs-stars i { position:absolute; width:3px; height:3px; border-radius:50%; background:#fff; opacity:.75; z-index:-2; }
-.hs-clouds ha-icon { position:absolute; color:#fff; opacity:.82; z-index:-2; }
-.hs.night .hs-clouds ha-icon { color:#8f9cc9; opacity:.6; }
-.app[theme="pipboy"] .hs-clouds ha-icon { color:#1f9a43; } .app[theme="pipboy"] .hs-stars i { background:var(--accent); }
-.hs-clouds .c1 { --mdc-icon-size:84px; right:3%; top:38px; } .hs-clouds .c2 { --mdc-icon-size:58px; right:22%; top:14px; } .hs-clouds .c3 { --mdc-icon-size:46px; left:38%; top:20px; }
+.hs { position:relative; overflow:hidden; border-radius:var(--radius-sm); color:#fff; isolation:isolate; min-height:400px; flex:1; display:flex; flex-direction:column; --slab:#d9d3c6; --slab2:#a9a294; }
+.hs.dia { background:linear-gradient(#2f6fb4, #a9cdea 190px); } .hs.noite { background:linear-gradient(#070c22, #26345f 190px); }
+.app[theme="pipboy"] .hs { background:repeating-linear-gradient(0deg, rgba(59,255,107,.05) 0 1px, transparent 1px 4px), #021a07; color:var(--text); border:1px solid var(--card-border); --slab:#0f5f28; --slab2:#0a3a14; }
+.hs-stars i { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; opacity:.75; } .app[theme="pipboy"] .hs-stars i { background:var(--accent); }
 .hs-rain { position:absolute; inset:0; z-index:-1; opacity:.5; background:repeating-linear-gradient(105deg, transparent 0 16px, rgba(255,255,255,.55) 16px 17px, transparent 17px 31px); -webkit-mask-image:repeating-linear-gradient(#000 0 12px, transparent 12px 26px); mask-image:repeating-linear-gradient(#000 0 12px, transparent 12px 26px); }
-.hs-out { position:absolute; left:20px; top:16px; display:flex; flex-direction:column; line-height:1.2; }
-.hs-out b { font-family:var(--font-head); font-size:2.5em; font-weight:600; line-height:1.05; }
-.hs-out span { font-size:.86em; }
-.hs-house { width:min(620px, 100%); margin:64px auto 0; position:relative; }
-.hs-roof { position:relative; height:104px; margin:0 -14px -2px; }
-.hs-roof svg { width:100%; height:100%; display:block; }
-.hs-roof .roof { fill:#a4493a; } .hs-roof .chim { fill:#7d362b; }
-.app[theme="pipboy"] .hs-roof .roof, .app[theme="pipboy"] .hs-roof .chim { fill:#021a07; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; }
-
-.hs-avg { position:absolute; left:0; right:0; bottom:9px; text-align:center; display:flex; flex-direction:column; line-height:1.1; color:#fff; }
-.hs-avg b { font-family:var(--font-head); font-size:1.7em; font-weight:600; } .hs-avg small { font-size:.76em; }
-.app[theme="pipboy"] .hs-avg { color:var(--text); }
-.hs-floor { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:5px; padding:5px 5px 0; background:#ece7dc; }
-.hs-floor:last-child { padding-bottom:5px; }
-.app[theme="pipboy"] .hs-floor { background:#0f5f28; gap:2px; padding:2px 2px 0; } .app[theme="pipboy"] .hs-floor:last-child { padding-bottom:2px; }
-
-.hs-room { position:relative; overflow:hidden; min-height:112px; padding:10px 12px; display:flex; flex-direction:column; align-items:flex-start; text-align:left; border-radius:2px; min-width:0; }
-.hs-room > * { text-shadow:none !important; }
-.hs-room.off { background:#59617a; color:#fff; } .app[theme="pipboy"] .hs-room.off { background:#03210a; color:var(--muted); }
-.hs-name { font-size:.84em; padding-right:32px; line-height:1.15; }
-.hs-t { font-family:var(--font-head); font-size:1.8em; font-weight:600; line-height:1.15; margin-top:auto; } .hs-room.off .hs-t { font-size:.82em; font-family:var(--font); font-weight:400; }
-.hs-h { font-size:.84em; display:inline-flex; align-items:center; }
-.hs-furn { --mdc-icon-size:62px; position:absolute; right:-4px; bottom:-8px; opacity:.2; }
-.hs-win { position:absolute; right:10px; top:10px; width:24px; height:28px; display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; background:rgba(16,24,43,.55); border-radius:2px; }
-.hs-win i { background:rgba(16,24,43,.55); } .hs-win.lit i { background:#ffe28a; } .app[theme="pipboy"] .hs-win.lit i { background:#d8ffe0; }
-.hs-ground { flex:none; height:16px; margin:0 -18px; background:var(--tr); }
+.hs-sky { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 26px 16px; line-height:1.2; text-shadow:0 1px 3px rgba(0,0,0,.35); } .hs-sky span { display:block; font-size:.9em; }
+.hs-out { display:flex; align-items:center; gap:14px; min-width:0; } .hs-out ha-icon { --mdc-icon-size:54px; flex:none; }
+.hs-sky b { display:block; font-family:var(--font-head); font-size:2.3em; font-weight:600; line-height:1.1; } .hs-avg { text-align:right; flex:none; }
+.hs-house { position:relative; flex:1; display:flex; flex-direction:column; gap:9px; margin:0 26px; padding:0 9px 9px; background:linear-gradient(90deg, var(--slab2), var(--slab) 9px calc(100% - 9px), var(--slab2)); }
+.hs-house::before { content:""; flex:none; height:13px; margin:0 -23px -1px; background:linear-gradient(var(--slab), var(--slab2)); box-shadow:0 5px 8px rgba(0,0,0,.35); z-index:1; }
+.hs-floor { flex:1; display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:7px; }
+.hs-room { position:relative; overflow:hidden; min-height:136px; padding:9px 11px 13px; display:flex; flex-direction:column; align-items:flex-start; text-align:left; min-width:0; color:#fff; background:color-mix(in srgb, var(--tc, #596069) 60%, #20242c); isolation:isolate; box-shadow:inset 0 0 0 1px rgba(0,0,0,.35); text-shadow:0 1px 3px rgba(0,0,0,.85), 0 0 12px rgba(0,0,0,.5); }
+.hs-img { position:absolute; inset:0; z-index:-2; background:50% 100%/cover no-repeat; transition:transform .5s; } .hs-room.flip .hs-img { transform:scaleX(-1); }
+.hs-sh { position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse 190px 130px at 0 0, rgba(8,10,14,.82), rgba(8,10,14,.6) 45%, transparent); } .hs-room.flip { align-items:flex-end; text-align:right; } .hs-room.flip .hs-sh { transform:scaleX(-1); }
+.hs-room:hover .hs-img { transform:scale(1.04); } .hs-room.flip:hover .hs-img { transform:scale(-1.04, 1.04); }
+.hs-room::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--tc, transparent); mix-blend-mode:color; opacity:.22; } /* cor da temperatura sobre o ambiente */
+.hs-room::after { content:""; position:absolute; left:0; right:0; bottom:0; height:6px; background:var(--tc, transparent); }
+.hs-room.off .hs-img { filter:grayscale(.85) brightness(.8); } .hs-room.off.lit .hs-img { filter:grayscale(.55); }
+.hs.noite .hs-room:not(.lit) .hs-img { filter:brightness(.55) saturate(.8); } .hs.noite .hs-room.off:not(.lit) .hs-img { filter:brightness(.55) grayscale(.85); }
+.app[theme="pipboy"] .hs-img { filter:grayscale(1) contrast(1.15) !important; } .app[theme="pipboy"] .hs-room:not(.lit) .hs-img { filter:grayscale(1) brightness(.6) !important; } .app[theme="pipboy"] .hs-room::before { background:#3bff6b; mix-blend-mode:multiply; opacity:.92; } .app[theme="pipboy"] .hs-room { color:#d8ffe0; }
+.hs-name { font-size:.92em; font-weight:600; line-height:1.15; } .hs-t { font-family:var(--font-head); font-size:2em; font-weight:600; line-height:1.15; } .hs-no { font-size:.8em; opacity:.85; margin-top:2px; }
+.hs-h { font-size:.9em; display:inline-flex; align-items:center; }
+.hs-ground { flex:none; height:14px; background:linear-gradient(#4d5a45, #333d2f); } .hs.noite .hs-ground { background:#161c22; } .app[theme="pipboy"] .hs-ground { background:#0f5f28; }
 .te-scale { display:flex; align-items:center; gap:10px; font-size:.78em; color:var(--muted); } .te-scale i { flex:1; height:8px; border-radius:99px; }
 .ins { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; }
 .in { --ic:var(--accent); position:relative; overflow:hidden; display:flex; flex-direction:column; gap:3px; padding:16px; border-radius:var(--radius-sm); background:var(--soft); }
@@ -4026,7 +4023,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .cz-q { position:absolute; font-size:.76em; color:var(--muted); }
 .cz-dot { position:absolute; width:0; height:0; } .cz-dot i { position:absolute; left:-15px; top:-15px; width:30px; height:30px; border-radius:50%; background:var(--c); color:#10182b; display:grid; place-items:center; box-shadow:0 0 0 3px var(--tip-bg, #171b2e); } .cz-dot i ha-icon { --mdc-icon-size:18px; }
 .app[theme="pipboy"] .cz-dot i { box-shadow:0 0 0 3px #021a07; }
-.cz-dot span { position:absolute; left:21px; top:-9px; white-space:nowrap; font-size:.84em; font-weight:600; line-height:18px; padding:0 5px; border-radius:6px; background:color-mix(in srgb, var(--tip-bg, #171b2e) 78%, transparent); } .app[theme="pipboy"] .cz-dot span { background:#021a07; } .cz-dot.l span { left:auto; right:21px; }
+.cz-dot span { position:absolute; left:21px; top:-9px; white-space:nowrap; font-size:.84em; font-weight:600; line-height:18px; padding:0 5px; border-radius:6px; background:color-mix(in srgb, var(--tip-bg, #171b2e) 78%, transparent); } .app[theme="pipboy"] .cz-dot span { background:#021a07; } .cz-dot.l span { left:auto; right:21px; } .cz-dot.u span { left:0; top:-41px; transform:translateX(-50%); }
 .cz-x { position:absolute; top:100%; transform:translateX(-50%); margin-top:4px; font-size:.7em; color:var(--muted); } .cz-y { position:absolute; right:100%; transform:translateY(50%); margin-right:6px; font-size:.7em; color:var(--muted); }
 .um { display:flex; flex-direction:column; gap:6px; } .um-n { font-size:.84em; margin-top:6px; } .um-r { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); justify-items:center; } .um-r.hd { font-size:.72em; color:var(--muted); }
 .um-d { display:flex; flex-direction:column; align-items:center; gap:2px; } .um-d small { font-size:.76em; } .um-d.none { opacity:.35; }
@@ -4039,7 +4036,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .yr-d { display:flex; flex-direction:column; gap:6px; } .yr-bar { display:flex; gap:2px; height:20px; } .yr-bar i { border-radius:4px; } .yr-l { display:flex; justify-content:space-between; gap:8px; font-size:.84em; }
 .t-te_ano .tile-head { flex-wrap:wrap; gap:8px; }
 @container (max-width: 700px) { .yr { grid-template-columns:minmax(0, 1fr); } }
-@container (max-width: 557px) { .hs { padding:16px 10px 0; } .hs-ground { margin:0 -10px; } .hs-house { margin-top:92px; } .hs-roof { margin:0 -6px -2px; height:84px; } .hs-room { padding:8px; min-height:104px; } .hs-t { font-size:1.45em; } .hs-name { font-size:.76em; padding-right:26px; } .hs-win { right:6px; top:6px; width:20px; height:24px; } .cz { height:280px; } .cz-ok span { display:none; } .hs-clouds .c2, .hs-clouds .c3 { display:none; } .hs-clouds .c1 { --mdc-icon-size:52px; top:44px; } .hs-orb { width:42px; height:42px; } .hs-furn { --mdc-icon-size:40px; } .hs-out span { max-width:230px; } .ins { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; } .in { padding:12px; } .in b { font-size:1.6em; } .in-i { width:36px; height:36px; } .in-i ha-icon { --mdc-icon-size:21px; } }
+@container (max-width: 557px) { .hs-sky { padding:12px 12px 14px; } .hs-sky b { font-size:1.8em; } .hs-out { gap:9px; } .hs-out ha-icon { --mdc-icon-size:38px; } .hs-house { margin:0 8px; padding:0 5px 5px; gap:6px; } .hs-house::before { margin:0 -13px -1px; } .hs-floor { gap:4px; } .hs-room { padding:7px 7px 11px; min-height:150px; } .hs-t { font-size:1.5em; } .hs-name { font-size:.78em; } .hs-h { font-size:.8em; } .cz { height:280px; } .cz-ok span { display:none; } .ins { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; } .in { padding:12px; } .in b { font-size:1.6em; } .in-i { width:36px; height:36px; } .in-i ha-icon { --mdc-icon-size:21px; } }
 .te-s { display:flex; flex-direction:column; gap:12px; }
 .te-s .chart { padding-bottom:18px; }
 .te-s .ln { stroke:var(--c); }
@@ -4255,6 +4252,22 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* ---- cores Vault-Tec: azul e amarelo ---- */
 
+/* Temperaturas em tela larga: cada linha fecha a largura toda, sem sobras */
+@container (min-width: 1000px) {
+  .g-te { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-te .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
+  .g-te .t-te_casa { grid-column:span 6; } .g-te .t-te_comodo { grid-column:span calc(12 / var(--rn)); } .g-te .t-te_conforto { grid-column:span 7; } .g-te .t-te_umidos { grid-column:span 5; } .g-te .t-te_ano { grid-column:span 12; }
+  .g-te .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
+  .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
+  .g-te .um { flex:1; justify-content:space-evenly; } .g-te .um .drop { width:34px; height:44px; } .g-te .um-n { font-size:.95em; } .g-te .um-r.hd, .g-te .um-d small { font-size:.88em; }
+  .g-te .ln-plot { height:260px; } .g-te { --dw:230px; } .g-te .rmv { flex:1; align-items:center; } .g-te .rmv .tag { font-size:1.25em; } .g-te .rmv-t { font-size:.95em; }
+  .g-te .rm { flex:1; justify-content:space-evenly; } .g-te .thermo { width:96px; height:195px; } .g-te .rm-c { flex:0 1 auto; } .g-te .rm-c .big { font-size:3em; } .g-te .rm-h .drop { width:64px; height:84px; } .g-te .rm-h b { font-size:1.4em; }
+}
+@container (min-width: 1500px) {
+  .g-te { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-te .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
+  .g-te .t-te_casa { grid-column:span 24; grid-row:span var(--rl); } .g-te .t-te_comodo { grid-column:span calc(36 / var(--rn)); } .g-te .t-te_destaques { grid-column:span 36; order:2; } .g-te .t-te_comodo { order:1; }
+  .g-te .t-te_conforto { grid-column:span 20; } .g-te .t-te_umidos { grid-column:span 14; } .g-te .t-te_ano { grid-column:span 26; }
+  .g-te .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }
+}
 /* cartões largos encolhem quando não há colunas que cheguem */
 @container (max-width: 845px) { .tile.s3 { grid-column: span 2; } }
 @container (max-width: 557px) { .tile.s2, .tile.s3 { grid-column: span 1; } }
@@ -4464,10 +4477,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .tip { background:#e6d5a6; color:#221c10; border:1px solid #221c10; border-radius:0; }
 /* casa em corte: painel sinótico esmaltado */
 .app[theme="vaulttec"] .hs { border:16px solid transparent; border-image:var(--i-moldura, none) 46 / 17px; border-radius:0; background-clip:padding-box; }
-.app[theme="vaulttec"] .hs.day { background:#9db9ad padding-box; --h1:#6f9280; --h2:#4f7360; --tr:#2f4a3b; --orb:#f0c65a; color:#121a13; } .app[theme="vaulttec"] .hs.night { background:#16221c padding-box; --h1:#26382e; --h2:#1c2b23; --tr:#0e1712; --orb:#e6dcb8; color:#f1ead3; }
-.app[theme="vaulttec"] .hs-clouds ha-icon { color:#e6e6d6; } .app[theme="vaulttec"] .hs.night .hs-clouds ha-icon { color:#6d7f73; }
-.app[theme="vaulttec"] .hs-roof .roof { fill:#8d3421; } .app[theme="vaulttec"] .hs-roof .chim { fill:#5f2517; } .app[theme="vaulttec"] .hs-avg { color:#fff; }
-.app[theme="vaulttec"] .hs-floor { background:#14130f; gap:3px; padding:3px 3px 0; } .app[theme="vaulttec"] .hs-floor:last-child { padding-bottom:3px; } .app[theme="vaulttec"] .hs-room { border-radius:0; box-shadow:inset 0 0 14px rgba(0,0,0,.28); } .app[theme="vaulttec"] .hs-room.off { background:#5b6459; color:#f1ead3; }
+.app[theme="vaulttec"] .hs { --slab:#6d7a6e; --slab2:#39443c; color:#f1ead3; } .app[theme="vaulttec"] .hs.dia { background:linear-gradient(#4d6f78, #a5b9a6 190px) padding-box; } .app[theme="vaulttec"] .hs.noite { background:linear-gradient(#0a1210, #22332b 190px) padding-box; }
+.app[theme="vaulttec"] .hs-ground { background:#2a2f24; }
 /* Energia no painel */
 .app[theme="vaulttec"] .flx { padding:14px 12px; border:16px solid transparent; border-image:var(--i-moldura, none) 46 / 17px; background:#16221c padding-box; color:#f1ead3; --text:#f1ead3; --muted:#c9cdb8; --card-border:#4a5a50; --c0:#6fb4e8; --c1:#ff7d55; --c2:#7fe39a; --c3:#ffc964; }
 .app[theme="vaulttec"] .fx-row.on .fx-node { background:#0d1511; box-shadow:0 0 12px color-mix(in srgb, var(--c) 45%, transparent); }

@@ -4,7 +4,7 @@ Cartão para Home Assistant que ocupa uma vista inteira (modo painel): barra lat
 
 - **Moderno:** escuro, vidro fosco, destaque âmbar.
 - **Pip-Boy:** terminal verde de fósforo com linhas de varrimento.
-- **Vault-Tec:** painel de controle técnico de um vault, com tecnologia até os anos 80: chapas de aço pintado, mostradores de ponteiro, displays de LED, chaves de alavanca, botões giratórios, registradores em papel e telas de fósforo verde. As imagens foram renderizadas em 3D para este projeto e ficam em `vault-tec-pecas.js`, baixado só quando este tema está ativo. Em instalação manual, copie os dois arquivos `.js` para a mesma pasta.
+- **Vault-Tec:** painel de controle técnico de um vault, com tecnologia até os anos 80: chapas de aço pintado, mostradores de ponteiro, displays de LED, chaves de alavanca, botões giratórios, registradores em papel e telas de fósforo verde. As imagens foram renderizadas em 3D para este projeto e ficam em `vault-tec-pecas.js`, baixado só quando este tema está ativo. Em instalação manual, copie os três arquivos `.js` para a mesma pasta.
 
 Os temas são só inspiração estética; o projeto não usa logótipos nem arte oficial.
 
@@ -83,7 +83,7 @@ tiles:
 
 Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA), `robo` (`name`, `vacuum`, `tracker`: estado, bateria e botões do aspirador; sem ligação diz se está na rede e desde quando não está), `internet` (`status`, `latency`, `loss`, `wan`, `uptime`, `download`, `upload`, `speed_ping`, `wifi`: estado, latência, velocidade com botão para testar, tempo de ligação do router e aparelhos no Wi-Fi. Cria também a página Dados > Internet: caminho até a internet, destaques, velocímetros, sete dias hora a hora, latência e quedas), `impressora_painel` (painel completo Bambu Lab: imagem da peça, progresso, temperaturas, bobinas do AMS; opções `prefix`, `light`, `power`, `power_sensor`).
 
-**Dados > Temperaturas:** aparece sozinha quando há cômodos com sensor de temperatura. Mostra a casa em corte com a cor de cada cômodo, destaques automáticos, termômetro e umidade por cômodo, zona de conforto, horas de ar úmido, um anel com os últimos 12 meses e gráficos de 24 h a 12 meses, a partir das estatísticas do HA; com `weather`, compara com lá fora.
+**Dados > Temperaturas:** aparece sozinha quando há cômodos com sensor de temperatura. Mostra a casa em corte, com ambientes 3D (de `casa-comodos.js`, baixado só nesta página) tingidos pela temperatura e com a luz acesa ou apagada, destaques automáticos, termômetro e umidade por cômodo, zona de conforto, horas de ar úmido, um anel com os últimos 12 meses e gráficos de 24 h a 12 meses, a partir das estatísticas do HA; com `weather`, compara com lá fora.
 
 **Timeline:** histórico do HA (logbook) com filtros por período, tipo (luzes, pessoas, segurança, impressora, tomadas, clima, média, automações) e divisão; atualiza em direto.
 
