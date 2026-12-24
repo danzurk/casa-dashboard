@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.20.0";
+  const VERSION = "0.21.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -1222,7 +1222,7 @@
 
     _fitInner(x, px) {
       // Colunas de dentro do bloco para a largura px: evita um item sozinho na última fila. Devolve quanto os botões podem crescer.
-      const box = x.w.querySelector(x.t.type === "area_sensores" ? ".gauges" : x.t.type === "clima" ? ".vd" : ".favs, .lgrid, .cams");
+      const box = x.w.querySelector(x.t.type === "area_sensores" ? ".gauges" : x.t.type === "clima" ? ".vd" : x.t.type === "luzes" ? ".pills" : ".favs, .lgrid, .cams");
       if (!box) return 0;
       const n = box.children.length;
       const inner = px - (this._vt ? 70 : 56);
@@ -1233,7 +1233,7 @@
         return cols;
       }
       const fav = box.classList.contains("favs");
-      const min = fav ? 100 : box.classList.contains("lgrid") || x.t.type === "clima" ? 140 : 130;
+      const min = fav ? 100 : x.t.type === "luzes" ? 124 : box.classList.contains("lgrid") || x.t.type === "clima" ? 140 : 130;
       const most = Math.max(1, Math.min(n, Math.floor((inner + 10) / (min + 10))));
       let cols = most;
       const gapOf = (c) => Math.ceil(n / c) * c - n;
@@ -4354,9 +4354,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .grid.fit-m { align-items:start; }
 .app[theme] .grid.fit .tile :is(.favs, .lgrid, .gauges):not(.pp *) { grid-template-columns:repeat(var(--fc, 2), minmax(0, 1fr)); }
 .app[theme] .grid.fit .t-clima .vd { grid-template-columns:repeat(var(--fc, 2), minmax(0, 1fr)); }
-.app .fit :is(.favs, .t-clima .vd) > :last-child { grid-column:span var(--fl, 1); }
+.app .fit :is(.favs, .t-clima .vd, .t-luzes .pills) > :last-child { grid-column:span var(--fl, 1); }
 .fit:not(.fit-m) :is(.lgrid, .t-area_sensores .gauges) { align-content:space-evenly; }
-.fit .t-luzes .pills { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); grid-auto-rows:minmax(34px, 1fr); max-height:200px; margin:auto 0; } .fit .t-luzes .pill { justify-content:center; }
+.fit .t-luzes .pills { display:grid; grid-template-columns:repeat(var(--fc, 2), minmax(0, 1fr)); grid-auto-rows:minmax(34px, 1fr); max-height:200px; margin:auto 0; } .fit .t-luzes .pill { justify-content:center; }
 .fit:not(.fit-m) :is(.favs, .lgrid, .t-area_sensores .gauges) { flex:1; }
 .fit:not(.fit-m) .favs { grid-auto-rows:minmax(min-content, 1fr); max-height:calc(var(--fr, 1) * 190px); margin:auto 0; }
 .fit:not(.fit-m) .t-clima .vd { flex:1; align-content:space-evenly; }
@@ -5042,7 +5042,21 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .g-ico { background:#161511; color:#f1ead3 !important; } .app[theme="vaulttec"] .gauge .g-note { color:#f1ead3; } .app[theme="vaulttec"] .gauge.warn .g-note { background:#c8301c; color:#fff; } .app[theme="vaulttec"] .gauge.ok .g-note { background:#2f7d47; color:#fff; } .app[theme="vaulttec"] .gauge.cold .g-note { background:#27567d; color:#fff; } .app[theme="vaulttec"] .gauge.mid .g-note { background:#e8951f; color:#201000; }
 .rmv { display:grid; grid-template-columns:1fr 1fr; gap:12px; justify-items:center; } .rmv > div { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; text-align:center; } .rmv-t { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 14px; font-size:.88em; }
 /* chaves e botões giratórios */
-.app[theme="vaulttec"]:not([sem-pecas]) .sw { width:38px; height:57px; border-radius:0; box-shadow:none; background:#161511 var(--i-chave-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-chave-on, none); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
+.app[theme="vaulttec"]:not([sem-pecas]) .sw { width:72px; height:36px; border-radius:0; box-shadow:none; background:var(--i-bas-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-bas-on, none); filter:drop-shadow(0 0 5px rgba(70,230,90,.5)); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
+/* volume: cursor de equalizador em chapa de aço escovado */
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input) { -webkit-appearance:none; appearance:none; height:44px; border-radius:3px; border:1px solid #14150f; box-shadow:inset 0 1px 0 rgba(255,255,255,.55), 0 1px 3px rgba(0,0,0,.5);
+  background:linear-gradient(#0b0b0a, #2a2927) center/calc(100% - 16px) 6px no-repeat,
+    repeating-linear-gradient(90deg, #23221e 0 1px, transparent 1px 10%) center 5px/calc(100% - 21px) 8px no-repeat,
+    repeating-linear-gradient(90deg, #23221e 0 1px, transparent 1px 10%) center bottom 5px/calc(100% - 21px) 8px no-repeat,
+    #c9c8c2 var(--i-aco, none) 0 0/auto 100%; }
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-runnable-track { height:42px; background:none; }
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-moz-range-track { height:42px; background:none; }
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:38px; margin-top:2px; border:0; border-radius:2px; background:#d8d7d2 var(--i-cursor, none) center/100% 100% no-repeat; box-shadow:0 0 0 1px rgba(20,20,16,.75), 2px 4px 6px rgba(0,0,0,.65); }
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-moz-range-thumb { width:22px; height:38px; border:0; border-radius:2px; background:#d8d7d2 var(--i-cursor, none) center/100% 100% no-repeat; box-shadow:0 0 0 1px rgba(20,20,16,.75), 2px 4px 6px rgba(0,0,0,.65); }
+/* sem sinal: peça sólida e apagada, nunca transparente */
+.app[theme="vaulttec"] :is(.ltile.dis, .fav.dis, .sw:disabled, .act.md-b:disabled) { opacity:1; } .app[theme="vaulttec"] .md-offs { opacity:1; } .app[theme="vaulttec"] .md-offs .md-art { filter:grayscale(.8) brightness(.75); }
+.app[theme="vaulttec"] .ltile.dis .pc, .app[theme="vaulttec"]:not([sem-pecas]) .sw:disabled { filter:grayscale(.75) brightness(.72) contrast(.9); }
+.app[theme="vaulttec"] :is(.fav.dis, .act.md-b:disabled) { filter:grayscale(.6) brightness(.68); }
 .app[theme="vaulttec"] .gsw { color:inherit; } .app[theme="vaulttec"] .row { padding:3px 6px; }
 .app[theme="vaulttec"] .lgrid { gap:18px 10px; }
 .app[theme="vaulttec"] .ltile, .app[theme="vaulttec"] .ltile.on { background:none; color:inherit; padding:4px; align-items:center; gap:10px; }
