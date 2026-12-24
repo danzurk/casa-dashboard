@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.23.0";
+  const VERSION = "0.24.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -2995,12 +2995,12 @@
       return `<div class="md-tr">${btn("skip-previous", "Anterior", "media_previous_track", 16, act)}${mid}${btn("skip-next", "Próxima", "media_next_track", 32, act)}</div>`;
     }
 
-    _mdVolume(x, slim = false) {
+    _mdVolume(x, slim = false, led = false) {
       const muted = !!x.mute && x.mute.attributes.is_volume_muted;
       const m = x.mute ? this._mdBtn(muted ? "volume-off" : "volume-high", muted ? "Ligar o som" : "Silenciar", "media_player.volume_mute", x.mute.entity_id, false, { is_volume_muted: !muted }, muted ? "sel" : "") : "";
       if (x.vol) {
         const v = Math.round(x.vol.attributes.volume_level * 100), id = x.vol.entity_id, lab = `Volume de ${x.name}`;
-        const val = `<span class="l-val">${v}%</span>`;
+        const val = led && this._vt ? `<span class="l-val kv">${this._pctRead(v)}</span>` : `<span class="l-val">${v}%</span>`;
         if (this._vt && !slim) return `<div class="md-vol kn">${this._knob(v, id, lab, true)}<div class="kn-b">${m}<span class="l-val kv">${this._pctRead(v)}</span></div></div>`;
         return `<div class="md-vol">${m}<input type="range" class="lbr" min="0" max="100" step="1" value="${v}" data-entity="${esc(id)}" data-vol="1" aria-label="${esc(lab)}">${val}</div>`;
       }
@@ -3113,18 +3113,18 @@
       const list = sp ? sp.a.source_list || [] : [], to = sp && this._spTarget(sp);
       const where = !this._mdConf().spotify ? "" : !sp ? `<p class="muted small">Sem ligação com o Spotify agora.</p>`
         : list.length ? `<div class="md-to"><span class="muted small">Tocar em</span><div class="pills">${list.map((o) => `<button class="pill ${to === o ? "on" : ""}" ${sp.has(sp.s, 2048) ? "" : "disabled"} data-action="sp-to" data-v="${esc(o)}" aria-pressed="${to === o}">${esc(o)}</button>`).join("")}</div></div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`;
-      const vol = pick ? this._mdVolume(pick) : "";
-      const side = vol || where ? `<div class="md-side">${vol}${where}</div>` : "";
+      const vol = pick ? this._mdVolume(pick, true, true) : "";
       const tv = devs.filter((x) => x.g.tv && x.on).map((x) => x.name);
       const info = pick ? `<b class="md-t">${esc(pick.title || this._mdApp(pick) || pick.name)}</b>
           <span>${esc([pick.artist, pick.a.media_album_name !== pick.artist ? pick.a.media_album_name : ""].filter(Boolean).join(" · "))}</span>
           ${!isSp && names && names !== pick.name || (!isSp && pick.title) ? `<span class="muted">Em ${esc(names)}</span>` : ""}
           ${this._mdProgress(pick)}
-          ${this._mdTransport(pick)}
+          ${vol}
+          <div class="md-ctl">${this._mdTransport(pick)}${where}</div>
           ${others.length ? `<span class="muted small">Também tocando: ${esc(others.join("; "))}</span>` : ""}`
-        : `<b class="md-t">Nada tocando</b><span class="muted">${sp ? "Escolha uma playlist abaixo" : tv.length ? `Ligadas: ${esc(tv.join(", "))}` : "Todas as caixas e TVs estão paradas"}</span>`;
+        : `<b class="md-t">Nada tocando</b><span class="muted">${sp ? "Escolha uma playlist abaixo" : tv.length ? `Ligadas: ${esc(tv.join(", "))}` : "Todas as caixas e TVs estão paradas"}</span>${where}`;
       return `${this._head(!pick || pick.playing ? "Tocando agora" : "Em pausa", "music", stop)}
-        <div class="md-hero"><div class="md-info">${info}</div>${side}</div>`;
+        <div class="md-hero"><div class="md-info">${info}</div></div>`;
     }
 
     _spTarget(x) {
@@ -4823,8 +4823,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 }
 .md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-rows { display:flex; flex-direction:column; gap:10px; } .md-r { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--soft); } .md-r .md-id { flex:1 1 170px; } .md-r .md-vol { flex:1 1 230px; } .md-r .md-art { width:44px; height:44px; } .md-r.play .md-art { color:var(--accent); }
 .app[theme="vaulttec"] .md-r { background:rgba(0,0,0,.09); box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.18); border-radius:4px; }
-.md-side { flex:0 0 330px; align-self:stretch; display:flex; flex-direction:column; justify-content:center; gap:18px; padding-left:28px; border-left:1px solid var(--card-border); } .md-side .md-vol { justify-content:flex-start; } .md-to { display:flex; flex-direction:column; gap:8px; } .md-to .pill { min-height:38px; }
-.app[theme="vaulttec"] .md-side { border-left:2px solid rgba(0,0,0,.35); box-shadow:inset 1px 0 0 rgba(255,255,255,.2); } .md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.9em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; margin-top:4px; }
+.md-ctl { display:flex; flex-wrap:wrap; align-items:center; gap:14px 32px; } .md-info > .md-vol { margin:10px 0 6px; justify-content:flex-start; } .md-to { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; } .md-to .pill { min-height:38px; }
+.md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.9em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; }
 .md-pg { display:flex; align-items:center; gap:10px; font-size:.82em; font-variant-numeric:tabular-nums; } .md-pg .bar { flex:1; }
 .md-offs { display:flex; flex-wrap:wrap; gap:12px 28px; opacity:.75; } .md-offs .md-id { flex:0 1 auto; }
 .sp-bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; } .sp-q { font:inherit; flex:0 1 320px; min-width:0; min-height:42px; padding:6px 14px; border-radius:99px; border:1px solid var(--card-border); background:var(--soft); color:var(--text); } .sp-q::placeholder { color:var(--muted); opacity:1; }
@@ -4835,7 +4835,6 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="pipboy"] .md-art, .app[theme="pipboy"] .md-sel { border-radius:0; } .app[theme="pipboy"] .md-art { border:1px solid var(--card-border); } .app[theme="pipboy"] .md-art i { filter:grayscale(1) contrast(1.15); } .app[theme="pipboy"] .md-art:has(i)::after { content:""; position:absolute; inset:0; background:#3bff6b; mix-blend-mode:multiply; } .app[theme="pipboy"] .md-sel { background:#021a07; border-color:var(--accent); }
 .app[theme="vaulttec"] .md-p { background:rgba(0,0,0,.09); box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.18); border-radius:4px; } .app[theme="vaulttec"] .md-art { background:#161511; color:#ffa62c; border-radius:4px; box-shadow:0 0 0 3px #26241e, 0 2px 4px rgba(0,0,0,.6); } .app[theme="vaulttec"] .md-sel { background:#161511; color:#f1ead3; border-color:#000; border-radius:3px; }
 @container (min-width:558px) and (max-width:999px) { .g-md .t-md_capa { grid-column:1 / -1; aspect-ratio:2.2; } }
-@container (max-width: 759px) { .md-hero { flex-wrap:wrap; } .md-side { flex:1 0 100%; padding:14px 0 0; border-left:0 !important; border-top:1px solid var(--card-border); box-shadow:none !important; } }
 @container (max-width: 557px) { .sp-g.min .sp-c:nth-child(n+7) { display:none; } .md-p.off { flex-grow:1; } .md-hero { gap:14px; align-items:flex-start; } .md-t { font-size:1.3em; } }
 .favs { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px,1fr)); gap:8px; }
 .fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; align-items:center; justify-content:center; text-align:center; transition: transform .15s, background .2s; }
@@ -4893,7 +4892,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .g-ne .t-net_quedas .ok-state { flex:1; flex-direction:column; justify-content:center; text-align:center; } .g-ne .t-net_quedas .ok-state > ha-icon { --mdc-icon-size:72px; } .g-ne .t-net_quedas .ok-state b { font-size:1.4em; }
   .g-en .t-en_partilha svg { width:210px; height:210px; } .g-en .t-en_partilha .shares { flex:1; justify-content:space-evenly; }
 }
-@container (min-width: 1000px) and (max-width: 1499px) { .md-side { flex-basis:236px; padding-left:20px; } .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
+@container (min-width: 1000px) and (max-width: 1499px) { .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
 @container (min-width: 1500px) {
   .g-w { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-w .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
   .sp-g { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-md .t-md_capa { grid-column:span 15; } .g-md .t-md_capa:not([hidden]) + .t-md_agora { grid-column:span 45; } .g-md .t-md_agora, .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
@@ -5082,10 +5081,10 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"]:not([sem-pecas]) .sw { width:80px; height:45px; border-radius:0; box-shadow:none; background:var(--i-bas-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-bas-on, none); filter:drop-shadow(0 0 5px rgba(70,230,90,.5)); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
 /* volume: cursor de equalizador, com fenda e escala gravadas direto no painel */
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input) { -webkit-appearance:none; appearance:none; height:44px; border:0; border-radius:0; box-shadow:none; color:inherit;
-  --mk:color-mix(in srgb, currentColor 75%, transparent); --tk:linear-gradient(var(--mk), var(--mk)); --rg:repeating-linear-gradient(90deg, var(--mk) 0 1px, transparent 1px 10%);
+  --mk:color-mix(in srgb, currentColor 62%, transparent); --tk:linear-gradient(var(--mk), var(--mk)); --rg:repeating-linear-gradient(90deg, var(--mk) 0 2px, transparent 2px 10%);
   background:linear-gradient(#050505, #24231f 5px, rgba(255,255,255,.4) 6px) center/calc(100% - 12px) 7px no-repeat,
     var(--rg) center top 4px/calc(100% - 22px) 8px no-repeat, var(--rg) center bottom 4px/calc(100% - 22px) 8px no-repeat,
-    var(--tk) right 10px top 4px/1px 8px no-repeat, var(--tk) right 10px bottom 4px/1px 8px no-repeat; }
+    var(--tk) right 10px top 4px/2px 8px no-repeat, var(--tk) right 10px bottom 4px/2px 8px no-repeat; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-runnable-track { height:42px; background:none; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-moz-range-track { height:42px; background:none; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:38px; margin-top:2px; border:0; border-radius:2px; background:#d8d7d2 var(--i-cursor, none) center/100% 100% no-repeat; box-shadow:0 0 0 1px rgba(20,20,16,.75), 2px 4px 6px rgba(0,0,0,.65); }
@@ -5102,7 +5101,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .ltile .muted, .app[theme="vaulttec"] .ltile.on .muted { color:inherit; opacity:1; }
 .pc { display:block; background:center/100% 100% no-repeat; } .pc.lamp { width:38px; height:38px; } .ltile.on .pc.lamp { filter:drop-shadow(0 0 8px rgba(255,165,50,.95)); } .pc.chave { width:74px; height:111px; filter:drop-shadow(2px 4px 3px rgba(0,0,0,.55)); }
 .lk { position:relative; flex:none; width:var(--kw, 150px); aspect-ratio:128/112; cursor:pointer; touch-action:pan-y; } .lk input { position:absolute; inset:0; opacity:0; pointer-events:none; } .lk .pc { position:absolute; left:18.75%; top:14.3%; width:62.5%; height:71.4%; pointer-events:none; filter:drop-shadow(3px 5px 4px rgba(0,0,0,.6)); }
-.md-vol.kn { flex-direction:column; gap:8px; } .kn-b { display:flex; align-items:center; justify-content:center; gap:16px; } .md-side .md-vol.kn { align-self:center; --kw:200px; } .md-p .md-vol.kn { --kw:176px; }
+.md-vol.kn { flex-direction:column; gap:8px; } .kn-b { display:flex; align-items:center; justify-content:center; gap:16px; } .md-p .md-vol.kn { --kw:176px; }
 .l-val.kv { display:inline-flex; align-items:center; gap:7px; min-width:0; font-size:28px; line-height:1; } .kv .pct { font-size:19px; font-weight:600; font-family:var(--font-head); color:var(--text); }
 .lk span { position:absolute; font-size:clamp(11.5px, calc(var(--kw, 150px) * .075), 14px); line-height:1; transform:translate(-50%, -50%); pointer-events:none; }
 /* luzes-piloto e barras */
