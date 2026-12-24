@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.22.0";
+  const VERSION = "0.23.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -3143,6 +3143,39 @@
         .then(() => { this._spLoading = false; if (this._sliding) this._schedule(); else this._render(); });
     }
 
+    _spSeen(x) {
+      // Quando cada playlist tocou pela última vez ({ nome: ms }). O Spotify não informa isso, mas o histórico do HA
+      // guarda o nome da playlist de cada música. A resposta é grande: lê uma vez por abertura, só desde a última
+      // leitura, e guarda no aparelho (assim a ordem também sobrevive à limpeza do histórico).
+      const id = x.s.entity_id, KEY = "casa-dashboard-playlists", now = Date.now();
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(this._spS)); } catch (e) { /* sem armazenamento */ } };
+      if (!this._spS || this._spS.id !== id) {
+        let v = null;
+        try { v = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* sem armazenamento */ }
+        this._spS = v && v.id === id && v.t ? v : { id, at: 0, t: {} };
+        this._spSAt = 0;
+      }
+      const S = this._spS, name = x.s.state === "playing" && x.a.media_playlist;
+      if (name && now - (S.t[name] || 0) > 6e4) { S.t[name] = now; save(); }
+      if (!this._spSAt && this._hass.callWS) {
+        this._spSAt = now;
+        const start = Math.max(now - (this._config.history_days || 10) * 864e5, (S.at || 0) - 36e5);
+        this._hass.callWS({ type: "history/history_during_period", start_time: new Date(start).toISOString(), entity_ids: [id],
+          minimal_response: false, no_attributes: false, significant_changes_only: false })
+          .then((h) => {
+            for (const e of (h && h[id]) || []) {
+              const n = e.s === "playing" && e.a && e.a.media_playlist;
+              if (n && e.lu * 1000 > (S.t[n] || 0)) S.t[n] = e.lu * 1000;
+            }
+            S.at = now;
+            save();
+            this._schedule();
+          })
+          .catch(() => {});
+      }
+      return S.t;
+    }
+
     async _spPlay(cid) {
       // O Spotify só aceita playlist com uma caixa ativa, e o Echo às vezes a recebe em pausa:
       // escolhe a caixa, manda a playlist, relê o estado e, se preciso, manda tocar.
@@ -3192,7 +3225,8 @@
       const L = this._spL;
       const norm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       const q = norm(this._spQ).trim();
-      const all = L ? L.items : [];
+      const seen = this._spSeen(x);
+      const all = L ? [...L.items].sort((a, b) => (seen[b.title] || 0) - (seen[a.title] || 0)) : []; // tocadas há menos tempo primeiro; as demais na ordem do Spotify
       const found = q ? all.filter((i) => norm(i.title).includes(q)) : all;
       const show = q || this._spAll ? found : found.slice(0, 12);
       const sh = x.has(x.s, 32768) && x.a.shuffle != null ? `<button class="pill ${x.a.shuffle ? "on" : ""}" data-action="call" data-service="media_player.shuffle_set" data-entity="${esc(x.s.entity_id)}" data-data="${esc(JSON.stringify({ shuffle: !x.a.shuffle }))}" aria-pressed="${!!x.a.shuffle}">${icon("shuffle-variant", "mini")}Aleatório</button>` : "";
