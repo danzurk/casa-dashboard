@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.19.2";
+  const VERSION = "0.19.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -2873,6 +2873,7 @@
       const pw = tv ? (x.on ? x.poff : x.pon) : null;
       const power = !tv ? "" : this._mdBtn("power", pw ? (x.on ? "Desligar" : "Ligar") : "Esta TV só liga pelo controle dela", `media_player.turn_${x.on ? "off" : "on"}`, pw && pw.entity_id, !pw, null, `md-pw ${x.on ? "sel" : ""}`);
       const apps = x.on ? (x.d.apps || []).map((p) => {
+        if (p.script) return this._st(p.script) ? `<button class="pill" data-action="run" data-entity="${esc(p.script)}">${esc(p.name || this._name(p.script))}</button>` : "";
         const id = p.source ? x.src && x.src.entity_id : x.key;
         if (!id) return "";
         const data = p.source ? { source: p.source } : { media_content_type: "app", media_content_id: p.app };

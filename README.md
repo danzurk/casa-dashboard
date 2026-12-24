@@ -115,6 +115,7 @@ media:
           apps:
             - { name: YouTube, app: com.google.android.youtube.tv }
             - { name: HDMI 1, source: HDMI 1 }
+            - { name: Painel, script: script.abrir_painel }
 ```
 
 `media: false` esconde a página.
