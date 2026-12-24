@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.21.2";
+  const VERSION = "0.21.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -5043,12 +5043,12 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .rmv { display:grid; grid-template-columns:1fr 1fr; gap:12px; justify-items:center; } .rmv > div { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; text-align:center; } .rmv-t { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 14px; font-size:.88em; }
 /* chaves e botões giratórios */
 .app[theme="vaulttec"]:not([sem-pecas]) .sw { width:80px; height:45px; border-radius:0; box-shadow:none; background:var(--i-bas-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-bas-on, none); filter:drop-shadow(0 0 5px rgba(70,230,90,.5)); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
-/* volume: cursor de equalizador em chapa de aço escovado */
-.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input) { -webkit-appearance:none; appearance:none; height:44px; border-radius:3px; border:1px solid #14150f; box-shadow:inset 0 1px 0 rgba(255,255,255,.55), 0 1px 3px rgba(0,0,0,.5);
-  background:linear-gradient(#0b0b0a, #2a2927) center/calc(100% - 16px) 6px no-repeat,
-    repeating-linear-gradient(90deg, #23221e 0 1px, transparent 1px 10%) center 5px/calc(100% - 21px) 8px no-repeat,
-    repeating-linear-gradient(90deg, #23221e 0 1px, transparent 1px 10%) center bottom 5px/calc(100% - 21px) 8px no-repeat,
-    #c9c8c2 var(--i-aco, none) 0 0/auto 100%; }
+/* volume: cursor de equalizador, com fenda e escala gravadas direto no painel */
+.app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input) { -webkit-appearance:none; appearance:none; height:44px; border:0; border-radius:0; box-shadow:none; color:inherit;
+  --mk:color-mix(in srgb, currentColor 75%, transparent); --tk:linear-gradient(var(--mk), var(--mk)); --rg:repeating-linear-gradient(90deg, var(--mk) 0 1px, transparent 1px 10%);
+  background:linear-gradient(#050505, #24231f 5px, rgba(255,255,255,.4) 6px) center/calc(100% - 12px) 7px no-repeat,
+    var(--rg) center top 4px/calc(100% - 22px) 8px no-repeat, var(--rg) center bottom 4px/calc(100% - 22px) 8px no-repeat,
+    var(--tk) right 10px top 4px/1px 8px no-repeat, var(--tk) right 10px bottom 4px/1px 8px no-repeat; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-runnable-track { height:42px; background:none; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-moz-range-track { height:42px; background:none; }
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input)::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:38px; margin-top:2px; border:0; border-radius:2px; background:#d8d7d2 var(--i-cursor, none) center/100% 100% no-repeat; box-shadow:0 0 0 1px rgba(20,20,16,.75), 2px 4px 6px rgba(0,0,0,.65); }
