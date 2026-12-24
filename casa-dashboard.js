@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.16.0";
+  const VERSION = "0.17.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -1124,8 +1124,8 @@
         this._tileHtml = [];
         content.innerHTML = "";
         const grid = document.createElement("div");
-        grid.className = `grid${view === "dados:temperaturas" ? " g-te" : ""}`;
-        const nr = Math.max(tiles.filter((t) => t.type === "te_comodo").length, 1);
+        grid.className = `grid${{ "dados:temperaturas": " g-w g-te", "dados:energia": " g-w g-en", "dados:internet": " g-w g-ne" }[view] || ""}`;
+        const nr = Math.max(tiles.filter((t) => ["te_comodo", "en_aparelho", "en_partilha"].includes(t.type)).length, 1);
         grid.style.setProperty("--rn", Math.min(nr, 4));
         grid.style.setProperty("--rl", Math.ceil(nr / 4) + 1);
         this._tileEls = tiles.map((t) => {
@@ -3181,7 +3181,7 @@
       const state = w === null ? `<span class="chip">sem dados</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">consumindo</span>`;
       return `
         ${this._head(d.name, (d.icon || "power-plug-outline").replace(/^mdi:/, ""), state)}
-        ${this._vt && w !== null ? `<div class="vd"><div>${this._dial("watt", w)}</div></div>` : ""}
+        ${this._vt ? `<div class="vd"><div>${this._dial("watt", w || 0)}</div></div>` : ""}
         <div class="stat"><span class="big">${w === null ? "–" : num(w, 0)}<small>W</small></span>
           ${sw ? this._switch(d.switch) : ""}</div>
         <div class="en-mini">
@@ -4252,22 +4252,42 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* ---- cores Vault-Tec: azul e amarelo ---- */
 
-/* Temperaturas em tela larga: cada linha fecha a largura toda, sem sobras */
+/* Páginas de dados em tela larga: cada linha fecha a largura toda, sem sobras */
 @container (min-width: 1000px) {
-  .g-te { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-te .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
+  .g-w { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-w .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
   .g-te .t-te_casa { grid-column:span 6; } .g-te .t-te_comodo { grid-column:span calc(12 / var(--rn)); } .g-te .t-te_conforto { grid-column:span 7; } .g-te .t-te_umidos { grid-column:span 5; } .g-te .t-te_ano { grid-column:span 12; }
-  .g-te .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
+  .g-w .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
   .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
   .g-te .um { flex:1; justify-content:space-evenly; } .g-te .um .drop { width:34px; height:44px; } .g-te .um-n { font-size:.95em; } .g-te .um-r.hd, .g-te .um-d small { font-size:.88em; }
   .g-te .ln-plot { height:260px; } .g-te { --dw:230px; } .g-te .rmv { flex:1; align-items:center; } .g-te .rmv .tag { font-size:1.25em; } .g-te .rmv-t { font-size:.95em; }
   .g-te .rm { flex:1; justify-content:space-evenly; } .g-te .thermo { width:96px; height:195px; } .g-te .rm-c { flex:0 1 auto; } .g-te .rm-c .big { font-size:3em; } .g-te .rm-h .drop { width:64px; height:84px; } .g-te .rm-h b { font-size:1.4em; }
+  /* Energia */
+  .g-en .t-en_fluxo { order:0; } .g-en .t-en_destaques { order:1; } .g-en .t-en_aparelho, .g-en .t-en_partilha { order:2; grid-column:span calc(12 / var(--rn)); } .g-en .t-en_impressoes, .g-en .t-en_vazio { grid-column:1 / -1; }
+  .g-en .flx { flex:1; } .g-en .ct { flex:1; } .g-en .plot.tiny { height:84px; } .g-en .t-en_aparelho > .muted:last-child { margin-top:auto; }
+  /* Internet */
+  .g-ne .t-net_latencia { grid-column:1 / -1; } .g-ne .t-net_semana { grid-column:span 8; } .g-ne .t-net_quedas { grid-column:span 4; }
+  .g-ne:has(> .t-net_rede) .t-net_semana { grid-column:span 6; } .g-ne:has(> .t-net_rede) .t-net_quedas, .g-ne .t-net_rede { grid-column:span 3; }
+  .g-ne .cm { flex:1; align-content:center; } .g-ne .sv { grid-template-columns:repeat(2, minmax(0, 1fr)); } .g-ne .sv .yr-r { grid-column:1 / -1; }
+  .g-ne .hm.nd { flex:1; align-content:space-evenly; }
+  .g-ne .t-net_quedas .ok-state { flex:1; flex-direction:column; justify-content:center; text-align:center; } .g-ne .t-net_quedas .ok-state > ha-icon { --mdc-icon-size:72px; } .g-ne .t-net_quedas .ok-state b { font-size:1.4em; }
+  .g-en .t-en_partilha svg { width:210px; height:210px; } .g-en .t-en_partilha .shares { flex:1; justify-content:space-evenly; }
 }
+@container (min-width: 1000px) and (max-width: 1499px) { .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
 @container (min-width: 1500px) {
-  .g-te { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-te .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
+  .g-w { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-w .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
   .g-te .t-te_casa { grid-column:span 24; grid-row:span var(--rl); } .g-te .t-te_comodo { grid-column:span calc(36 / var(--rn)); } .g-te .t-te_destaques { grid-column:span 36; order:2; } .g-te .t-te_comodo { order:1; }
   .g-te .t-te_conforto { grid-column:span 20; } .g-te .t-te_umidos { grid-column:span 14; } .g-te .t-te_ano { grid-column:span 26; }
-  .g-te .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }
+  :is(.g-te, .g-en) .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }
+  .g-en { --dw:210px; } .g-en .t-en_fluxo { grid-column:span 24; grid-row:span var(--rl); } .g-en .t-en_aparelho, .g-en .t-en_partilha { order:1; grid-column:span calc(36 / var(--rn)); } .g-en .t-en_destaques { order:2; grid-column:span 36; }
+  .g-en .t-en_impressoes { grid-column:span 24; } .g-en .t-en_diario, .g-en .t-en_mensal { grid-column:span 18; } .g-en:has(> .t-en_impressoes[hidden]) :is(.t-en_diario, .t-en_mensal) { grid-column:span 30; }
+  .g-en .t-en_diario .plot, .g-en .t-en_mensal .plot { height:260px; }
+  .g-ne .t-net_latencia { grid-column:span 26; } .g-ne .t-net_semana { grid-column:span 20; } .g-ne .t-net_quedas { grid-column:span 14; }
+  .g-ne:has(> .t-net_rede) .t-net_latencia { grid-column:span 22; } .g-ne:has(> .t-net_rede) .t-net_semana { grid-column:span 16; } .g-ne:has(> .t-net_rede) :is(.t-net_quedas, .t-net_rede) { grid-column:span 11; }
+  .g-ne .ins { grid-auto-flow:row; grid-auto-columns:auto; grid-template-columns:repeat(2, minmax(0, 1fr)); } .g-ne .sv { flex:1; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 1.1fr); } .g-ne .sv .yr-r { grid-column:auto; }
+  .g-ne .hm.nd i { height:30px; } .app[theme="vaulttec"] .g-ne .hm.nd i { width:min(100%, 27px); } .g-w .ln-plot { height:260px; }
+  .g-en .t-en_aparelho .chart { flex:1; display:flex; flex-direction:column; } .g-en .t-en_aparelho .plot.tiny { flex:1; height:auto; min-height:84px; } .g-en .t-en_partilha svg { width:240px; height:240px; }
 }
+@container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
 /* cartões largos encolhem quando não há colunas que cheguem */
 @container (max-width: 845px) { .tile.s3 { grid-column: span 2; } }
 @container (max-width: 557px) { .tile.s2, .tile.s3 { grid-column: span 1; } }
@@ -4357,7 +4377,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="pipboy"] .cm-n.bad .fx-node, .app[theme="pipboy"] .cm-w > ha-icon { color:#e2ffe9; border-color:#e2ffe9; } .app[theme="pipboy"] .cm-w.bad .fx-wire { background:repeating-linear-gradient(90deg, #e2ffe9 0 10px, transparent 10px 20px); }
 .nd .hm-d { white-space:nowrap; } .nd-l { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.82em; } .nd-l span { display:inline-flex; align-items:center; gap:6px; } .nd-l i { width:18px; height:18px; border-radius:3px; }
 @container (max-width: 700px) { .sv { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px; } .sv .yr-r { grid-column:1 / -1; } }
-@container (max-width: 557px) { .cm-n { width:88px; font-size:.92em; } .cm .fx-node { width:60px; height:60px; } .cm .fx-node ha-icon { --mdc-icon-size:31px; } .cm-w { height:60px; margin:0 -14px; } .cm-w .fx-wire { --h:7px; } .cm-w > ha-icon { --mdc-icon-size:28px; } .hm.nd { grid-template-columns:38px repeat(24, minmax(0, 1fr)); } .nd i { font-size:9px; } .nd .hm-d { font-size:10px; } .nd i.bad::after { font-size:11px; } .sv-l b { font-size:1.6em; } .sv-l { flex-direction:column; align-items:center; gap:2px; } }
+@container (max-width: 557px) { .cm-n { width:82px; font-size:.92em; } .cm .fx-node { width:60px; height:60px; } .cm .fx-node ha-icon { --mdc-icon-size:31px; } .cm-w { height:60px; margin:0 -14px; } .cm-w .fx-wire { --h:7px; } .cm-w > ha-icon { --mdc-icon-size:28px; } .hm.nd { grid-template-columns:38px repeat(24, minmax(0, 1fr)); } .nd i { font-size:9px; } .nd .hm-d { font-size:10px; } .nd i.bad::after { font-size:11px; } .sv-l b { font-size:1.6em; } .sv-l { flex-direction:column; align-items:center; gap:2px; } }
 
 /* ================= Vault-Tec: painel de controle técnico (até os anos 80) =================
    As peças (chapas, mostradores, teclas, LEDs) são imagens de vault-tec-pecas.js, em variáveis --i-*.
