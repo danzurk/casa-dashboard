@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.17.0";
+  const VERSION = "0.17.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -33,6 +33,12 @@
 
   const FONTS_URL =
     "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&family=Libre+Franklin:wght@400;500;600;700&family=VT323&display=swap";
+
+  const DEV_TXT = { on: "Ligado", off: "Desligado", unavailable: "Indisponível", unknown: "Sem dados", playing: "Tocando", paused: "Em pausa", idle: "Parado", standby: "Em espera", buffering: "Carregando",
+    docked: "Na base", cleaning: "Limpando", returning: "Voltando à base", error: "Erro", open: "Aberto", closed: "Fechado", opening: "Abrindo", closing: "Fechando",
+    heat: "Aquecendo", cool: "Resfriando", auto: "Automático", heat_cool: "Automático", dry: "Desumidificando", fan_only: "Ventilando" };
+  const DEV_OFF = ["off", "unavailable", "unknown", "paused", "idle", "standby", "docked", "error", "closed"];
+  const DEV_ICON = (s) => ({ tv: "television", speaker: "speaker", receiver: "audio-video" }[s.attributes.device_class] || (s.entity_id.startsWith("media_player.") ? "speaker" : ""));
 
   const COND = {
     "clear-night": ["Céu limpo", "weather-night"],
@@ -1503,12 +1509,13 @@
           const s = this._st(e.entity);
           const dom = e.entity.split(".")[0];
           const run = dom === "scene" || dom === "script";
-          const on = !run && s.state === "on";
-          const ico = e.icon ? e.icon.replace(/^mdi:/, "") : (s.attributes.icon || "").replace(/^mdi:/, "") || DOMAIN_ICON[dom] || "star";
+          const media = dom === "media_player"; // aparelho: mostra o estado e abre os detalhes
+          const on = media ? !DEV_OFF.includes(s.state) : !run && s.state === "on";
+          const ico = e.icon ? e.icon.replace(/^mdi:/, "") : (s.attributes.icon || "").replace(/^mdi:/, "") || (media && DEV_ICON(s)) || DOMAIN_ICON[dom] || "star";
           const dis = s.state === "unavailable";
-          return `<button class="fav ${on ? "on" : ""} ${dis ? "dis" : ""}" ${dis ? "disabled" : ""}
-              data-action="${run ? "run" : TOGGLE_DOMAINS.includes(dom) ? "toggle" : "more-info"}" data-entity="${esc(e.entity)}">
-            ${icon(ico)}<span>${esc(e.name || this._name(e.entity))}</span></button>`;
+          return `<button class="fav ${on ? "on" : ""} ${dis ? "dis" : ""}" ${dis && !media ? "disabled" : ""}
+              data-action="${media ? "more-info" : run ? "run" : TOGGLE_DOMAINS.includes(dom) ? "toggle" : "more-info"}" data-entity="${esc(e.entity)}">
+            ${icon(ico)}<span>${esc(e.name || this._name(e.entity))}</span>${media ? `<small>${esc(DEV_TXT[s.state] || s.state)}</small>` : ""}</button>`;
         })
         .join("");
       if (!items) return null;
@@ -1581,16 +1588,12 @@
       const ids = this._areaIds(t.area).filter((id) => /^(switch|fan|media_player|climate|input_boolean|cover|vacuum)\./.test(id));
       if (!ids.length) return null;
       // Mesmos botões dos favoritos: o que liga e desliga alterna com um toque; o resto abre os detalhes.
-      const TXT = { on: "Ligado", off: "Desligado", unavailable: "Indisponível", unknown: "Sem dados", playing: "Tocando", paused: "Em pausa", idle: "Parado", standby: "Em espera", buffering: "Carregando",
-        docked: "Na base", cleaning: "Limpando", returning: "Voltando à base", error: "Erro", open: "Aberto", closed: "Fechado", opening: "Abrindo", closing: "Fechando",
-        heat: "Aquecendo", cool: "Resfriando", auto: "Automático", heat_cool: "Automático", dry: "Desumidificando", fan_only: "Ventilando" };
-      const OFF = ["off", "unavailable", "unknown", "paused", "idle", "standby", "docked", "error", "closed"];
       const items = ids.map((id) => {
         const s = this._st(id), dom = id.split(".")[0], dc = s.attributes.device_class;
-        const dis = s.state === "unavailable", tog = ["switch", "fan", "input_boolean"].includes(dom), on = !OFF.includes(s.state);
+        const dis = s.state === "unavailable", tog = ["switch", "fan", "input_boolean"].includes(dom), on = !DEV_OFF.includes(s.state);
         const ico = (s.attributes.icon || "").replace(/^mdi:/, "") || (dom === "media_player" && { tv: "television", speaker: "speaker", receiver: "audio-video" }[dc]) || DOMAIN_ICON[dom] || "devices";
         return `<button class="fav ${on ? "on" : ""} ${dis ? "dis" : ""}" ${dis && tog ? "disabled" : ""} ${tog ? `aria-pressed="${on}"` : ""} data-action="${tog ? "toggle" : "more-info"}" data-entity="${esc(id)}">
-          ${icon(ico)}<span>${esc(this._name(id))}</span><small>${esc(TXT[s.state] || s.state)}</small></button>`;
+          ${icon(ico)}<span>${esc(this._name(id))}</span><small>${esc(DEV_TXT[s.state] || s.state)}</small></button>`;
       }).join("");
       return `${this._head("Dispositivos", "devices")}<div class="favs">${items}</div>`;
     }
