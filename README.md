@@ -103,6 +103,7 @@ Sem configuração, a página lista os `media_player` visíveis. Para juntar os 
 ```yaml
 media:
   spotify: media_player.spotify_exemplo
+  spotify_source: Sala   # onde as playlists tocam quando nada foi escolhido
   groups:
     - name: TVs
       icon: mdi:television

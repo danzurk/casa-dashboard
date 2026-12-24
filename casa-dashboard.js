@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.18.1";
+  const VERSION = "0.19.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -175,6 +175,11 @@
       const isBr = (e) => e.target && e.target.classList && e.target.classList.contains("lbr");
       this._root.addEventListener("pointerdown", (e) => { if (isBr(e)) this._sliding = true; else this._knobDown(e); });
       this._root.addEventListener("input", (e) => {
+        if (e.target && e.target.classList && e.target.classList.contains("sp-q")) {
+          this._spQ = e.target.value;
+          this._render();
+          return;
+        }
         if (!isBr(e)) return;
         this._sliding = true;
         const box = e.target.closest(".ltile, .md-vol") || e.target.parentElement;
@@ -1339,6 +1344,7 @@
         te_umid: this._tileTeUmid,
         md_agora: this._tileMdAgora,
         md_spotify: this._tileMdSpotify,
+        md_listas: this._tileMdListas,
         md_grupo: this._tileMdGrupo,
         md_off: this._tileMdOff,
         area_luzes: this._tileAreaLuzes,
@@ -2751,7 +2757,7 @@
       const c = this._mdConf();
       return [
         { type: "md_agora", span: c.spotify ? 2 : 3 },
-        ...(c.spotify ? [{ type: "md_spotify", span: 1 }] : []),
+        ...(c.spotify ? [{ type: "md_spotify", span: 1 }, { type: "md_listas", span: 3 }] : []),
         ...c.groups.map((g, i) => ({ type: "md_grupo", area: String(i), span: 3 })),
         { type: "md_off", span: 3 },
       ];
@@ -2932,12 +2938,97 @@
       const x = this._mdSpot();
       if (!x) return `${this._head("Spotify", "spotify")}<p class="muted">Sem ligação com o Spotify agora.</p>`;
       const list = x.a.source_list || [];
-      const can = x.has(x.s, 2048);
+      const can = x.has(x.s, 2048), to = this._spTarget(x);
       return `${this._head("Spotify", "spotify", `<span class="chip ${x.playing ? "on" : ""}">${esc(DEV_TXT[x.s.state] || x.s.state)}</span>`)}
         <div class="md-now">${x.title ? `<b>${esc(x.title)}</b><span class="muted">${esc(x.artist)}</span>` : `<span class="muted">Nada tocando nesta conta.</span>`}</div>
         ${x.media ? this._mdTransport(x) : ""}
         ${x.media ? this._mdVolume(x) : ""}
-        ${list.length ? `<div class="muted small">Tocar em</div><div class="pills">${list.map((o) => `<button class="pill ${x.a.source === o ? "on" : ""}" ${can ? "" : "disabled"} data-action="call" data-service="media_player.select_source" data-entity="${esc(x.s.entity_id)}" data-data="${esc(JSON.stringify({ source: o }))}">${esc(o)}</button>`).join("")}</div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`}`;
+        ${list.length ? `<div class="muted small">Tocar em</div><div class="pills">${list.map((o) => `<button class="pill ${to === o ? "on" : ""}" ${can ? "" : "disabled"} data-action="sp-to" data-v="${esc(o)}" aria-pressed="${to === o}">${esc(o)}</button>`).join("")}</div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`}`;
+    }
+
+    _spTarget(x) {
+      // Caixa escolhida; sem escolha, a que está tocando, a padrão (media.spotify_source) ou a primeira.
+      const list = x.a.source_list || [];
+      return [this._spTo, x.media && x.a.source, this._mdConf().spotify_source, list[0]].find((o) => o && list.includes(o)) || null;
+    }
+
+    _spLoad(id) {
+      const L = this._spL;
+      if (!this._hass.callWS || this._spLoading || (L && Date.now() - L.ts < (L.err ? 6e4 : 6e5))) return;
+      this._spLoading = true;
+      this._hass.callWS({ type: "media_player/browse_media", entity_id: id, media_content_type: "spotify://current_user_playlists", media_content_id: "current_user_playlists" })
+        .then((r) => { this._spL = { ts: Date.now(), items: (r.children || []).filter((c) => c.can_play) }; })
+        .catch(() => { this._spL = { ts: Date.now(), items: (L && L.items) || [], err: true }; })
+        .then(() => { this._spLoading = false; if (this._sliding) this._schedule(); else this._render(); });
+    }
+
+    async _spPlay(cid) {
+      // O Spotify só aceita playlist com uma caixa ativa, e o Echo às vezes a recebe em pausa:
+      // escolhe a caixa, manda a playlist, relê o estado e, se preciso, manda tocar.
+      const x = this._mdSpot(), it = this._spL && this._spL.items.find((i) => i.media_content_id === cid);
+      if (!x || !it || this._spBusy) return;
+      const id = x.s.entity_id, to = this._spTarget(x);
+      const st = () => this._st(id) || { state: "", attributes: {} };
+      const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const call = (svc, data = {}) => this._hass.callService("media_player", svc, { entity_id: id, ...data }, undefined, false);
+      const read = async (ms) => {
+        await sleep(ms);
+        await this._hass.callService("homeassistant", "update_entity", { entity_id: id }, undefined, false);
+        await sleep(400);
+      };
+      const ready = () => (st().attributes.supported_features & 512) > 0 && (!to || st().attributes.source === to);
+      this._spBusy = cid;
+      this._spErr = "";
+      this._render();
+      try {
+        if (!ready() && to) {
+          await call("select_source", { source: to });
+          for (let i = 0; i < 5 && !ready(); i++) await read(1500);
+        }
+        if (!ready()) throw new Error("caixa");
+        await call("play_media", { media_content_type: it.media_content_type, media_content_id: cid });
+        let ok = 0;
+        for (let i = 0; i < 6 && ok < 2; i++) {
+          await read(1500);
+          if (st().state === "playing") ok++;
+          else {
+            ok = 0;
+            if (i % 2) await call("media_play").catch(() => {});
+          }
+        }
+        if (!ok) throw new Error("pausa");
+      } catch (e) {
+        this._spErr = e && e.message === "caixa" ? `O Spotify não conseguiu acordar ${to || "nenhuma caixa"}. Peça uma música a ela por voz e tente de novo.` : `Não consegui tocar "${it.title}". Tente de novo.`;
+      }
+      this._spBusy = null;
+      this._render();
+    }
+
+    _tileMdListas() {
+      const x = this._mdSpot();
+      if (!x) return null;
+      this._spLoad(x.s.entity_id);
+      const L = this._spL;
+      const norm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const q = norm(this._spQ).trim();
+      const all = L ? L.items : [];
+      const found = q ? all.filter((i) => norm(i.title).includes(q)) : all;
+      const show = q || this._spAll ? found : found.slice(0, 12);
+      const sh = x.has(x.s, 32768) && x.a.shuffle != null ? `<button class="pill ${x.a.shuffle ? "on" : ""}" data-action="call" data-service="media_player.shuffle_set" data-entity="${esc(x.s.entity_id)}" data-data="${esc(JSON.stringify({ shuffle: !x.a.shuffle }))}" aria-pressed="${!!x.a.shuffle}">${icon("shuffle-variant", "mini")}Aleatório</button>` : "";
+      const to = this._spTarget(x);
+      const card = (i) => {
+        const busy = this._spBusy === i.media_content_id, on = x.media && x.a.media_playlist === i.title;
+        return `<button class="sp-c ${on ? "on" : ""} ${busy ? "busy" : ""}" ${this._spBusy ? "disabled" : ""} data-action="sp-play" data-v="${esc(i.media_content_id)}" title="${esc(i.title)}">
+          ${this._mdArt({ media: true, a: { entity_picture: i.thumbnail }, icon: "playlist-music" })}<span>${busy ? "Abrindo..." : esc(i.title)}</span></button>`;
+      };
+      const body = !L ? `<p class="muted">Buscando suas playlists...</p>`
+        : !all.length ? `<p class="muted">${L.err ? "O Spotify não respondeu. Tento de novo em um minuto." : "Nenhuma playlist nesta conta."}</p>`
+        : !show.length ? `<p class="muted">Nenhuma playlist com esse nome.</p>` : `<div class="sp-g ${q || this._spAll ? "" : "min"}">${show.map(card).join("")}</div>`;
+      return `${this._head("Playlists", "playlist-music", sh)}
+        <div class="sp-bar"><input class="sp-q" type="search" placeholder="Buscar playlist" value="${esc(this._spQ || "")}" aria-label="Buscar playlist"><span class="muted small">${to ? `Toca em ${esc(to)}` : ""}</span></div>
+        ${this._spErr ? `<p class="sp-err" role="alert">${icon("alert-circle-outline", "mini")}${esc(this._spErr)}</p>` : ""}
+        ${body}
+        ${!q && all.length > 12 ? `<button class="act sm" data-action="sp-all">${this._spAll ? "Mostrar menos" : `Ver todas (${all.length})`}</button>` : ""}`;
     }
 
     _tileMdOff() {
@@ -3837,6 +3928,20 @@
           this._enDev = el.dataset.v;
           this._render();
           break;
+        case "sp-to": {
+          const x = this._mdSpot();
+          this._spTo = el.dataset.v;
+          if (x && x.media && x.a.source !== this._spTo) this._hass.callService("media_player", "select_source", { entity_id: x.s.entity_id, source: this._spTo });
+          this._render();
+          break;
+        }
+        case "sp-all":
+          this._spAll = !this._spAll;
+          this._render();
+          break;
+        case "sp-play":
+          this._spPlay(el.dataset.v);
+          break;
         case "md-pad":
           this._mdPad = this._mdPad === el.dataset.v ? null : el.dataset.v;
           this._render();
@@ -4480,10 +4585,14 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.55em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; margin-top:4px; }
 .md-pg { display:flex; align-items:center; gap:10px; font-size:.82em; font-variant-numeric:tabular-nums; } .md-pg .bar { flex:1; }
 .md-offs { display:flex; flex-wrap:wrap; gap:12px 28px; opacity:.75; } .md-offs .md-id { flex:0 1 auto; }
-.g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
+.sp-bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; } .sp-q { font:inherit; flex:0 1 320px; min-width:0; min-height:42px; padding:6px 14px; border-radius:99px; border:1px solid var(--card-border); background:var(--soft); color:var(--text); } .sp-q::placeholder { color:var(--muted); opacity:1; }
+.sp-g { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:14px; } .sp-c { display:flex; flex-direction:column; gap:8px; min-width:0; border-radius:var(--radius-sm); } .sp-c .md-art { width:100%; height:auto; aspect-ratio:1; --mdc-icon-size:44px; } .sp-c span:last-child { font-size:.88em; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.sp-c.on .md-art { box-shadow:0 0 0 3px var(--accent); } .sp-c.on span:last-child { font-weight:700; } .sp-c:disabled:not(.busy) { opacity:.45; } .sp-c.busy .md-art { animation:sp-b 1s ease-in-out infinite alternate; } @keyframes sp-b { to { opacity:.4; } } .sp-err { margin:0; }
+.app[theme="pipboy"] .sp-q { border-radius:0; border-color:var(--accent); } .app[theme="vaulttec"] .sp-q { background:#161511; color:#f1ead3; border-color:#000; border-radius:3px; } .app[theme="vaulttec"] .sp-q::placeholder { color:#b9b196; } .app[theme="vaulttec"] .sp-c.on .md-art { box-shadow:0 0 0 3px #26241e, 0 0 0 6px #ffa62c; }
+.g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
 .app[theme="pipboy"] .md-art, .app[theme="pipboy"] .md-sel { border-radius:0; } .app[theme="pipboy"] .md-art { border:1px solid var(--card-border); } .app[theme="pipboy"] .md-art i { filter:grayscale(1) contrast(1.15); } .app[theme="pipboy"] .md-art:has(i)::after { content:""; position:absolute; inset:0; background:#3bff6b; mix-blend-mode:multiply; } .app[theme="pipboy"] .md-sel { background:#021a07; border-color:var(--accent); }
 .app[theme="vaulttec"] .md-p { background:rgba(0,0,0,.09); box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.18); border-radius:4px; } .app[theme="vaulttec"] .md-art { background:#161511; color:#ffa62c; border-radius:4px; box-shadow:0 0 0 3px #26241e, 0 2px 4px rgba(0,0,0,.6); } .app[theme="vaulttec"] .md-sel { background:#161511; color:#f1ead3; border-color:#000; border-radius:3px; }
-@container (max-width: 557px) { .md-p.off { flex-grow:1; } .md-hero { gap:14px; align-items:flex-start; } .md-art.md-xl { width:96px; height:96px; border-radius:12px; } .md-art.md-xl ha-icon { --mdc-icon-size:44px; } .md-t { font-size:1.2em; } }
+@container (max-width: 557px) { .sp-g.min .sp-c:nth-child(n+7) { display:none; } .md-p.off { flex-grow:1; } .md-hero { gap:14px; align-items:flex-start; } .md-art.md-xl { width:96px; height:96px; border-radius:12px; } .md-art.md-xl ha-icon { --mdc-icon-size:44px; } .md-t { font-size:1.2em; } }
 .favs { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px,1fr)); gap:8px; }
 .fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; align-items:center; justify-content:center; text-align:center; transition: transform .15s, background .2s; }
 .fav:hover { transform:translateY(-1px); }
@@ -4522,7 +4631,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 /* Páginas de dados em tela larga: cada linha fecha a largura toda, sem sobras */
 @container (min-width: 1000px) {
   .g-w { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-w .tile { grid-column:span 6; order:3; } .g-te .t-te_casa { order:0; } .g-te .t-te_destaques { order:1; } .g-te .t-te_comodo { order:2; }
-  .g-md .t-md_agora { grid-column:span 8; } .g-md .t-md_spotify { grid-column:span 4; } .g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
+  .sp-g { grid-template-columns:repeat(6, minmax(0, 1fr)); } .g-md .t-md_agora { grid-column:span 8; } .g-md .t-md_spotify { grid-column:span 4; } .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 6; } .g-te .t-te_comodo { grid-column:span calc(12 / var(--rn)); } .g-te .t-te_conforto { grid-column:span 7; } .g-te .t-te_umidos { grid-column:span 5; } .g-te .t-te_ano { grid-column:span 12; }
   .g-w .ins { flex:1; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:1fr; }
   .g-te .t-te_conforto .te-s { flex:1; } .g-te .cz { flex:1; height:auto; min-height:320px; }
@@ -4543,7 +4652,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @container (min-width: 1000px) and (max-width: 1499px) { .g-ne .cm-n { width:96px; font-size:.95em; } .g-ne .cm .fx-node { width:66px; height:66px; } .g-ne .cm-w { height:66px; margin:0 -16px; } }
 @container (min-width: 1500px) {
   .g-w { grid-template-columns:repeat(60, minmax(0, 1fr)); column-gap:0; margin:0 calc(var(--gap) / -2); } .g-w .tile { margin:0 calc(var(--gap) / 2); grid-column:span 30; }
-  .g-md .t-md_agora { grid-column:span 40; } .g-md .t-md_spotify { grid-column:span 20; } .g-md .t-md_grupo, .g-md .t-md_off { grid-column:1 / -1; }
+  .sp-g { grid-template-columns:repeat(12, minmax(0, 1fr)); } .g-md .t-md_agora { grid-column:span 40; } .g-md .t-md_spotify { grid-column:span 20; } .g-md .t-md_grupo, .g-md .t-md_off, .g-md .t-md_listas { grid-column:1 / -1; }
   .g-te .t-te_casa { grid-column:span 24; grid-row:span var(--rl); } .g-te .t-te_comodo { grid-column:span calc(36 / var(--rn)); } .g-te .t-te_destaques { grid-column:span 36; order:2; } .g-te .t-te_comodo { order:1; }
   .g-te .t-te_conforto { grid-column:span 20; } .g-te .t-te_umidos { grid-column:span 14; } .g-te .t-te_ano { grid-column:span 26; }
   :is(.g-te, .g-en) .ins { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-columns:none; }
