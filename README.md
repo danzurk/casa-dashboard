@@ -66,6 +66,7 @@ tiles:
 | `energy` | `devices`: lista de `{name, icon, power, energy, switch}` (sensor de W, sensor de kWh que acumula, tomada); `price` (€/kWh, opcional) e `currency`. Cria a página Dados > Energia com resumo, consumo diário de 30 dias com média, perfil por hora, quem gasta mais e um cartão por aparelho. |
 | `notifications` | `false` tira o botão Notificações da secção Sistema. |
 | `card_style` (num cartão com `card`, `theme_card` ou `robo`) | CSS aplicado dentro do cartão embutido, para tamanhos que ele não deixa configurar. |
+| `areas.<id>.since` | Data ISO: a página Dados > Temperaturas ignora as leituras anteriores dos sensores deste cômodo (útil quando um sensor muda de lugar). |
 | `areas.<id>.order` | Ordem dos blocos da página da divisão: `tiles`, `sensores`, `luzes`, `dispositivos` (por omissão nesta ordem). Um cartão com `at: start` fica sempre no topo da página e com `at: end` sempre no fim. `sensors_span` define a largura do bloco de sensores (1 a 3). |
 | `purificador` (tipo de cartão) | Purificador de ar: `fan`, `power`, `pm25`, `level`, `filter`, `lock`, `light`, `alarm`. |
 | `side_family` | `false` esconde a secção Família (pessoas em casa ou fora) da barra lateral. |
@@ -80,6 +81,8 @@ tiles:
 | `tiles` | Cartões da página Início (ver abaixo). Cada um aceita `span` (1 a 3) e `title`. |
 
 Cartões: `tempo`, `clima` (`areas`), `luzes`, `familia` (`entities`), `impressora` (`prefix` dos sensores Bambu Lab), `tomadas` (`entities` com `power`), `favoritos` (`entities`; cenas e scripts executam, o resto liga e desliga), `cameras` (`entities` com `name`; vídeo em direto, `live: false` para imagens), `card` (`card`: qualquer cartão do HA), `robo` (`name`, `vacuum`, `tracker`: estado, bateria e botões do aspirador; sem ligação diz se está na rede e desde quando não está), `internet` (`status`, `latency`, `loss`, `wan`, `uptime`, `download`, `upload`, `speed_ping`, `wifi`: estado, latência, velocidade com botão para testar, tempo de ligação do router e aparelhos no Wi-Fi), `impressora_painel` (painel completo Bambu Lab: imagem da peça, progresso, temperaturas, bobinas do AMS; opções `prefix`, `light`, `power`, `power_sensor`).
+
+**Dados > Temperaturas:** aparece sozinha quando há cômodos com sensor de temperatura. Mostra o resumo atual, um cartão por cômodo (tendência, mínima e máxima) e gráficos de temperatura e umidade em 24 h, 7 dias, 30 dias e 12 meses, a partir das estatísticas do HA; com `weather`, compara com lá fora.
 
 **Timeline:** histórico do HA (logbook) com filtros por período, tipo (luzes, pessoas, segurança, impressora, tomadas, clima, média, automações) e divisão; atualiza em direto.
 

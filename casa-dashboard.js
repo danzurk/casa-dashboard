@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.9.7";
+  const VERSION = "0.10.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
 
@@ -631,7 +631,7 @@
         this._timelineSub(false);
         this._parts.content = null;
         const v = this._view;
-        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : this._areaTiles(v.slice(5)), v);
+        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : v === "dados:temperaturas" ? this._teTiles() : this._areaTiles(v.slice(5)), v);
       }
     }
 
@@ -744,9 +744,10 @@
           ${this._isAdmin() ? item("timeline", "timeline-clock-outline", "Timeline") : ""}
           <div class="nav-title">Cômodos</div>
           ${areas}
-          ${this._enConf().devices.length || this._netConf() ? `<div class="nav-title">Dados</div>` : ""}
+          ${this._enConf().devices.length || this._netConf() || this._teRooms().length ? `<div class="nav-title">Dados</div>` : ""}
           ${this._enConf().devices.length ? item("dados:energia", "lightning-bolt-outline", "Energia", this._enNowMeta()) : ""}
           ${this._netConf() ? item("dados:internet", "web", "Internet", this._netNowMeta()) : ""}
+          ${this._teRooms().length ? item("dados:temperaturas", "thermometer", "Temperaturas", this._teNowMeta()) : ""}
         </nav>
         <div class="side-foot">
           ${this._renderSideFamily()}
@@ -903,6 +904,7 @@
       else if (this._view === "timeline") title = "Timeline";
       else if (this._view === "dados:energia") title = "Energia";
       else if (this._view === "dados:internet") title = "Internet";
+      else if (this._view === "dados:temperaturas") title = "Temperaturas";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
         title = esc(a ? a.name : "Cômodo");
@@ -1159,6 +1161,10 @@
         net_quedas: this._tileNetQuedas,
         net_velocidade: this._tileNetVelocidade,
         net_rede: this._tileNetRede,
+        te_resumo: this._tileTeResumo,
+        te_comodo: this._tileTeComodo,
+        te_temp: this._tileTeTemp,
+        te_umid: this._tileTeUmid,
         area_luzes: this._tileAreaLuzes,
         area_dispositivos: this._tileAreaDispositivos,
         area_sensores: this._tileAreaSensores,
@@ -1809,16 +1815,26 @@
       // Gráfico de linha em SVG (escala livre) + colunas invisíveis para as dicas ao passar o rato.
       const all = series.flatMap((s) => s.pts.map((p) => p[1])).concat(opts.band ? opts.band.flatMap((b) => [b[1], b[2]]) : []);
       if (!all.length) return `<p class="muted">${opts.empty || "Ainda sem dados."}</p>`;
-      const ticks = this._ticks(Math.max(...all, opts.min || 1));
+      // opts.fit: a escala acompanha os valores (temperaturas) em vez de começar em zero.
+      const ticks = opts.fit ? this._ticksFit(Math.min(...all), Math.max(...all)) : this._ticks(Math.max(...all, opts.min || 1));
       const top = ticks[ticks.length - 1];
+      const base = opts.fit ? ticks[0] : 0;
+      const pos = (v) => ((v - base) / (top - base)) * 100;
       const W = 1000, H = 200;
       const X = (t) => (((t - t0) / (t1 - t0)) * W).toFixed(1);
-      const Y = (v) => (H - (Math.min(v, top) / top) * H).toFixed(1);
+      const Y = (v) => (H - (pos(Math.min(v, top)) / 100) * H).toFixed(1);
       const band = opts.band && opts.band.length
         ? `<polygon class="ln-band" points="${opts.band.map((b) => `${X(b[0])},${Y(b[2])}`).join(" ")} ${opts.band.slice().reverse().map((b) => `${X(b[0])},${Y(b[1])}`).join(" ")}"/>`
         : "";
-      const lines = series.map((s) => `<polyline class="ln ${s.cls || ""}" points="${s.pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(" ")}"/>`).join("");
-      const grid = ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${num(t, 0)}</span></div>`).join("");
+      // s.gap: sem leituras por mais do que isto (ms), a linha é interrompida em vez de inventar valores.
+      const parts = (s) => s.pts.reduce((acc, p, i) => {
+        if (!i || (s.gap && p[0] - s.pts[i - 1][0] > s.gap)) acc.push([]);
+        acc[acc.length - 1].push(p);
+        return acc;
+      }, []);
+      const lines = series.map((s) => parts(s).map((pts) => `<polyline class="ln ${s.cls || ""}" points="${pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(" ")}"/>`).join("")).join("");
+      const grid = ticks.map((t) => `<div class="gl" style="bottom:${pos(t)}%"><span>${num(t, 0)}</span></div>`).join("");
+      const guide = opts.guide > base && opts.guide < top ? `<div class="avg guide" style="bottom:${pos(opts.guide)}%"></div>` : "";
       const avgLine = opts.avg ? `<div class="avg" style="bottom:${(Math.min(opts.avg, top) / top) * 100}%"><span>média ${num(opts.avg, 0)} ${opts.unit || ""}</span></div>` : "";
       const buckets = opts.buckets || 48;
       const step = (t1 - t0) / buckets;
@@ -1828,7 +1844,7 @@
         const lbl = opts.label ? opts.label(a, i) : "";
         return `<div class="col hit" ${tip ? `data-tip="${esc(tip)}"` : ""}>${lbl ? `<span class="xl">${esc(lbl)}</span>` : ""}</div>`;
       }).join("");
-      return `<div class="chart"><div class="plot ln-plot">${grid}${avgLine}
+      return `<div class="chart"><div class="plot ln-plot">${grid}${avgLine}${guide}
         <svg class="ln-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${band}${lines}</svg>
         <div class="cols">${cols}</div></div></div>`;
     }
@@ -1946,6 +1962,191 @@
           ${wan ? `<div class="row"><span class="row-name">Conexão do roteador</span><span class="row-val">${wan.state === "on" ? "ativa" : "sem sinal"}</span></div>` : ""}
         </div>
         ${rows ? `<div class="muted small">No Wi-Fi de casa</div><div class="rows">${rows}</div>` : `<p class="muted small">Ainda não há celulares associados ao Wi-Fi.</p>`}`;
+    }
+
+    /* ---------- dados: temperaturas ---------- */
+
+    _teRooms() {
+      // Cômodos com sensor de temperatura. areas.<id>.since: ignora leituras anteriores (sensor que mudou de cômodo).
+      return this._areas()
+        .map((a) => ({ id: a.area_id, name: a.name, icon: this._areaIcon(a), t: this._areaSensor(a.area_id, "temperature"), h: this._areaSensor(a.area_id, "humidity"),
+          since: Date.parse((this._config.areas[a.area_id] || {}).since) || 0 }))
+        .filter((r) => r.t && this._st(r.t))
+        .map((r, i) => ({ ...r, i }));
+    }
+
+    _teVal(id) {
+      const s = id && this._st(id);
+      return s && !dead(s) && Number.isFinite(parseFloat(s.state)) ? parseFloat(s.state) : null;
+    }
+
+    _teAvg(kind) {
+      const v = this._teRooms().map((r) => this._teVal(r[kind])).filter((x) => x !== null);
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    }
+
+    _teNowMeta() {
+      const v = this._teAvg("t");
+      return v === null ? "" : `<span class="nav-meta">${num(v, 1)}°</span>`;
+    }
+
+    _teTiles() {
+      return [
+        { type: "te_resumo", span: 3 },
+        ...this._teRooms().map((r) => ({ type: "te_comodo", room: r.id })),
+        { type: "te_temp", span: 3 },
+        { type: "te_umid", span: 3 },
+      ];
+    }
+
+    _teRanges() {
+      const D = 864e5;
+      return {
+        "24h": { label: "24 h", ms: D, period: "5minute", step: 3e5, buckets: 48 },
+        "7d": { label: "7 dias", ms: 7 * D, period: "hour", step: 36e5, buckets: 28 },
+        "30d": { label: "30 dias", ms: 30 * D, period: "hour", step: 36e5, buckets: 30 },
+        "1a": { label: "12 meses", ms: 365 * D, period: "day", step: D, buckets: 52 },
+      };
+    }
+
+    _teLoad(key) {
+      // Estatísticas do HA por período; a temperatura lá fora vem do histórico da entidade weather (só alguns dias).
+      if (!this._hass.callWS) return;
+      const all = (this._teData = this._teData || {});
+      const c = (all[key] = all[key] || { at: 0, st: null });
+      const R = this._teRanges()[key];
+      if (Date.now() - c.at < (key === "24h" ? 5 : 15) * 60000) return;
+      c.at = Date.now();
+      const start = new Date(Date.now() - R.ms).toISOString();
+      const ids = this._teRooms().flatMap((r) => [r.t, r.h]).filter(Boolean);
+      const w = this._config.weather;
+      const out = w && R.ms <= 7 * 864e5
+        ? this._hass.callWS({ type: "history/history_during_period", start_time: start, entity_ids: [w],
+            minimal_response: false, no_attributes: false, significant_changes_only: false }).catch(() => ({}))
+        : Promise.resolve({});
+      Promise.all([
+        this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start, statistic_ids: ids, period: R.period, types: ["mean", "min", "max"] }),
+        out,
+      ]).then(([st, h]) => {
+        c.st = st || {};
+        c.out = ((h || {})[w] || []).filter((x) => x.a && x.s !== "unavailable").map((x) => ({ t: x.lu * 1000, temp: parseFloat(x.a.temperature), hum: parseFloat(x.a.humidity) }));
+        this._schedule();
+      }).catch(() => { c.at = 0; });
+    }
+
+    _teRows(key, room, kind) {
+      const c = (this._teData || {})[key];
+      return ((c && c.st && c.st[room[kind]]) || []).filter((x) => Number.isFinite(x.mean) && x.start >= room.since);
+    }
+
+    _tileTeResumo() {
+      const rooms = this._teRooms().map((r) => ({ ...r, tv: this._teVal(r.t), hv: this._teVal(r.h) }));
+      const byT = rooms.filter((r) => r.tv !== null).sort((a, b) => b.tv - a.tv);
+      const byH = rooms.filter((r) => r.hv !== null).sort((a, b) => b.hv - a.hv);
+      const avg = this._teAvg("t"), avgH = this._teAvg("h");
+      const w = this._config.weather && this._st(this._config.weather);
+      const out = w && !dead(w) ? parseFloat(w.attributes.temperature) : NaN;
+      const outH = w && !dead(w) ? parseFloat(w.attributes.humidity) : NaN;
+      const hot = byT[0], cold = byT[byT.length - 1];
+      const diff = avg !== null && Number.isFinite(out) ? avg - out : null;
+      const kpi = (label, val, unit, sub = "") =>
+        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
+      return `
+        ${this._head("Agora", "home-thermometer-outline")}
+        <div class="kpis">
+          ${kpi("Média da casa", num(avg, 1), "°C", diff === null ? "" : Math.abs(diff) < 0.5 ? "igual a lá fora" : `${num(Math.abs(diff), 1)}° ${diff > 0 ? "mais quente" : "mais fria"} que lá fora`)}
+          ${Number.isFinite(out) ? kpi("Lá fora", num(out, 1), "°C", Number.isFinite(outH) ? `umidade ${num(outH, 0)}%` : "") : ""}
+          ${byT.length > 1 ? kpi("Mais quente", num(hot.tv, 1), "°C", esc(hot.name)) + kpi("Mais frio", num(cold.tv, 1), "°C", esc(cold.name)) : ""}
+          ${avgH === null ? "" : kpi("Umidade da casa", num(avgH, 0), "%", byH.length > 1 ? `mais úmido: ${esc(byH[0].name)}, ${num(byH[0].hv, 0)}%` : "")}
+        </div>`;
+    }
+
+    _tileTeComodo(t) {
+      this._teLoad("24h");
+      const r = this._teRooms().find((x) => x.id === t.room);
+      if (!r) return null;
+      const v = this._teVal(r.t), h = this._teVal(r.h);
+      const rows = this._teRows("24h", r, "t").filter((x) => x.start >= Date.now() - 864e5);
+      const min = rows.length ? Math.min(...rows.map((x) => x.min)) : null;
+      const max = rows.length ? Math.max(...rows.map((x) => x.max)) : null;
+      // Tendência: agora contra a média de há uma hora.
+      const ago = rows.filter((x) => Math.abs(x.start - (Date.now() - 36e5)) <= 6e5);
+      const d = v !== null && ago.length ? v - ago.reduce((a, x) => a + x.mean, 0) / ago.length : null;
+      const trend = d === null ? "" : Math.abs(d) < 0.3 ? ["arrow-right", "estável na última hora"] : d > 0 ? ["arrow-up", `subiu ${num(d, 1)}° na última hora`] : ["arrow-down", `desceu ${num(-d, 1)}° na última hora`];
+      const note = v === null ? "sem dados" : v < 16 ? "frio" : v > 27 ? "quente" : "confortável";
+      const span = r.since > Date.now() - 864e5 ? `desde ${new Date(r.since).toLocaleString("pt-BR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "últimas 24 h";
+      return `
+        ${this._head(r.name, r.icon, `<span class="chip">${note}</span>`)}
+        <div class="stat"><span class="big">${v === null ? "–" : num(v, 1)}<small>°C</small></span>
+          ${trend ? `<span class="delta">${icon(trend[0], "mini")}${trend[1]}</span>` : ""}</div>
+        <div class="en-mini">
+          <div><span class="muted small">Umidade</span><b>${h === null ? "–" : `${num(h, 0)}%`}</b></div>
+          <div><span class="muted small">Mínima</span><b>${min === null ? "–" : `${num(min, 1)}°`}</b></div>
+          <div><span class="muted small">Máxima</span><b>${max === null ? "–" : `${num(max, 1)}°`}</b></div>
+        </div>
+        <div class="muted small">mínima e máxima: ${esc(span)}</div>`;
+    }
+
+    _teChart(kind) {
+      const ranges = this._teRanges();
+      const key = ranges[this._teRange] ? this._teRange : "24h";
+      const R = ranges[key];
+      this._teLoad(key);
+      const c = (this._teData || {})[key] || {};
+      const temp = kind === "t";
+      const unit = temp ? "°" : "%";
+      const dec = temp ? 1 : 0;
+      const t1 = Math.ceil(Date.now() / 3e5) * 3e5, t0 = t1 - R.ms; // de 5 em 5 min: não redesenha a cada leitura
+      const rooms = this._teRooms().filter((r) => r[kind]);
+      const rows = rooms.map((r) => this._teRows(key, r, kind).filter((x) => x.start >= t0));
+      const out = (c.out || []).map((x) => [Math.max(x.t, t0), temp ? x.temp : x.hum]).filter((x) => Number.isFinite(x[1]));
+      if (out.length) out.push([t1, out[out.length - 1][1]]);
+      const series = rooms.map((r, i) => ({ cls: `s${r.i % 4}`, gap: R.step * 3, pts: rows[i].map((x) => [x.start + R.step / 2, x.mean]) }));
+      if (out.length) series.push({ cls: "out", pts: out });
+      const hh = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      const dd = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      const wd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
+      const mon = (t) => new Date(t).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+      const bs = R.ms / R.buckets;
+      const label = {
+        "24h": (a, i) => (i % 8 === 0 ? hh(a) : ""),
+        "7d": (a, i) => (i % 4 === 0 ? wd(a) : ""),
+        "30d": (a, i) => (i % 7 === 1 ? dd(a) : ""),
+        "1a": (a, i) => (i && new Date(a).getMonth() !== new Date(a - bs).getMonth() && new Date(a).getMonth() % 2 === 0 ? mon(a) : ""),
+      }[key];
+      const when = (a, b) => (key === "24h" ? `${hh(a)} a ${hh(b)}` : key === "7d" ? `${wd(a)}, ${hh(a)} a ${hh(b)}` : `${dd(a)} a ${dd(b)}`);
+      const chart = this._lineChart(series, t0, t1, {
+        fit: true, buckets: R.buckets, label,
+        guide: temp ? null : 65,
+        empty: c.st ? "Ainda sem medições neste período." : "Carregando…",
+        tip: (a, b) => {
+          const lines = rooms.map((r, i) => {
+            const v = rows[i].filter((x) => x.start >= a && x.start < b);
+            if (!v.length) return "";
+            const lo = Math.min(...v.map((x) => x.min)), hi = Math.max(...v.map((x) => x.max));
+            return `${r.name}: ${num(v.reduce((s, x) => s + x.mean, 0) / v.length, dec)}${unit}${key === "24h" ? "" : ` (${num(lo, dec)} a ${num(hi, dec)})`}`;
+          }).filter(Boolean);
+          const o = out.filter((x) => x[0] < b).pop();
+          if (o && out[0][0] < b) lines.push(`Lá fora: ${num(o[1], dec)}${unit}`);
+          return `${when(a, b)}\n${lines.length ? lines.join("\n") : "sem medições"}`;
+        },
+      });
+      const pills = Object.entries(ranges).map(([k, x]) => `<button class="pill ${k === key ? "on" : ""}" data-action="te-range" data-v="${k}">${x.label}</button>`).join("");
+      const legend = rooms.map((r) => `<span><i class="swatch s${r.i % 4}"></i>${esc(r.name)}</span>`).join("") + (out.length ? `<span><i class="swatch out"></i>Lá fora</span>` : "");
+      const late = rooms.filter((r) => r.since > t0).map((r) => `${esc(r.name)}: medições desde ${dd(r.since)}.`);
+      if (!temp) late.unshift("Linha contínua em 65%: acima dela o ar é úmido.");
+      if (!out.length && c.st && this._config.weather && R.ms > 7 * 864e5) late.push("Lá fora só aparece em 24 h e 7 dias.");
+      return `${this._head(temp ? "Temperatura" : "Umidade do ar", temp ? "thermometer-lines" : "water-percent", `<div class="pills">${pills}</div>`)}
+        <div class="te-s"><div class="en-legend">${legend}</div>${chart}</div>
+        ${late.length ? `<div class="muted small">${late.join(" ")}</div>` : ""}`;
+    }
+
+    _tileTeTemp() {
+      return this._teChart("t");
+    }
+
+    _tileTeUmid() {
+      return this._teRooms().some((r) => r.h) ? this._teChart("h") : null;
     }
 
     /* ---------- dados: energia ---------- */
@@ -2112,6 +2313,13 @@
       const step = [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= raw) || raw;
       const n = Math.max(1, Math.ceil(max / step - 1e-9));
       return Array.from({ length: n }, (_, i) => step * (i + 1));
+    }
+
+    _ticksFit(lo, hi) {
+      const raw = Math.max(hi - lo, 1) / 4;
+      const step = [1, 2, 5, 10, 20, 50].find((x) => x >= raw) || 100;
+      const a = Math.floor(lo / step), b = Math.max(Math.ceil(hi / step), a + 1);
+      return Array.from({ length: b - a + 1 }, (_, i) => (a + i) * step);
     }
 
     _tileEnDiario() {
@@ -2654,6 +2862,10 @@
           el.classList.add("flash");
           setTimeout(() => el.classList.remove("flash"), 600);
           break;
+        case "te-range":
+          this._teRange = el.dataset.v;
+          this._render();
+          break;
         case "tl-range":
           this._tl().hours = parseInt(el.dataset.v, 10);
           this._tl().limit = 300;
@@ -3042,6 +3254,17 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .ln-plot { height:200px; }
 .ln-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .ln { fill:none; stroke:var(--c0); stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round; }
+.te-s { display:flex; flex-direction:column; gap:12px; }
+.te-s .chart { padding-bottom:18px; }
+.te-s .ln { stroke:var(--c); }
+.avg.guide { border-top:1px solid var(--text); }
+.te-s .out { --c:var(--muted); }
+.te-s .ln.out { stroke-dasharray:3 5; }
+.te-s .swatch.out { height:0; width:14px; background:none; border-top:2px dashed var(--muted); border-radius:0; box-shadow:none; }
+.t-te_temp .tile-head, .t-te_umid .tile-head { flex-wrap:wrap; gap:8px; }
+.app[theme="pipboy"] .ln.s1 { stroke-dasharray:9 4; }
+.app[theme="pipboy"] .ln.s2 { stroke-dasharray:14 4 2 4; }
+.app[theme="vaulttec"] .te-s { --c1:#c2481a; --c2:#00806a; }
 .ln-band { fill:var(--c0); opacity:.18; }
 .col.hit:hover { background:var(--soft); }
 .t-net_latencia .chart, .t-net_semana .chart { padding-bottom:18px; }
@@ -3384,7 +3607,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .app[drawer] .side { display:flex; animation: casa-drawer-in .22s ease; }
   .scrim { display:none; position:fixed; inset:var(--casa-hh, var(--header-height, 56px)) 0 0 0; z-index:29; background:rgba(0,0,0,.5); }
   .app[drawer] .scrim { display:block; animation: casa-fade-in .22s ease; }
-  .top { padding:18px 16px 4px; }
+  .top { padding:18px 16px 4px; gap:8px; }
+  .top-right { gap:8px; }
+  .top-left { min-width:0; }
   .content { padding:10px 16px 30px; }
   .tile { grid-column: span 1; }
   .embed.cams { grid-template-columns: 1fr; }
