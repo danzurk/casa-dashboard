@@ -4,7 +4,7 @@ Cartão para Home Assistant que ocupa uma vista inteira (modo painel): barra lat
 
 - **Moderno:** escuro, vidro fosco, destaque âmbar.
 - **Pip-Boy:** terminal verde de fósforo com linhas de varrimento.
-- **Vault-Tec:** cartaz retro plano dos anos 50 com estética Googie: azul e amarelo Vault-Tec, cartões cor de papel, estrelas atómicas e bumerangues.
+- **Vault-Tec:** painel de controle técnico de um vault, com tecnologia até os anos 80: chapas de aço pintado, mostradores de ponteiro, displays de LED, chaves de alavanca, botões giratórios, registradores em papel e telas de fósforo verde. As imagens foram renderizadas em 3D para este projeto e ficam em `vault-tec-pecas.js`, baixado só quando este tema está ativo. Em instalação manual, copie os dois arquivos `.js` para a mesma pasta.
 
 Os temas são só inspiração estética; o projeto não usa logótipos nem arte oficial.
 
