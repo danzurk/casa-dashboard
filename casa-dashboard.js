@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.24.3";
+  const VERSION = "0.25.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -3000,8 +3000,7 @@
       const m = x.mute ? this._mdBtn(muted ? "volume-off" : "volume-high", muted ? "Ligar o som" : "Silenciar", "media_player.volume_mute", x.mute.entity_id, false, { is_volume_muted: !muted }, muted ? "sel" : "") : "";
       if (x.vol) {
         const v = Math.round(x.vol.attributes.volume_level * 100), id = x.vol.entity_id, lab = `Volume de ${x.name}`;
-        const val = led && this._vt ? `<span class="l-val kv">${this._pctRead(v)}</span>` : `<span class="l-val">${v}%</span>`;
-        if (this._vt && !slim) return `<div class="md-vol kn">${this._knob(v, id, lab, true)}<div class="kn-b">${m}<span class="l-val kv">${this._pctRead(v)}</span></div></div>`;
+        const val = (led || !slim) && this._vt ? `<span class="l-val kv">${this._pctRead(v)}</span>` : `<span class="l-val">${v}%</span>`;
         return `<div class="md-vol">${m}<input type="range" class="lbr" min="0" max="100" step="1" value="${v}" data-entity="${esc(id)}" data-vol="1" aria-label="${esc(lab)}">${val}</div>`;
       }
       if (x.step && x.on) return `<div class="md-vol">${m}${this._mdBtn("volume-minus", "Diminuir", "media_player.volume_down", x.step.entity_id)}${this._mdBtn("volume-plus", "Aumentar", "media_player.volume_up", x.step.entity_id)}</div>`;
@@ -3092,10 +3091,14 @@
       const pick = (sp && sp.playing && sp) || act.find((x) => x.title) || act[0] || (sp && sp.media && sp) || hold.sort((p, q) => Date.parse(q.s.last_changed) - Date.parse(p.s.last_changed))[0] || null;
       const isSp = !!pick && pick === sp;
       // O Spotify atualiza mais devagar que o Echo: a capa diz se a caixa está tocando dele, mesmo com o título já trocado.
-      const viaSp = (x) => /scdn\.co|spotifycdn/.test(x.a.entity_picture || "");
+      // A TV não informa capa nem título: vale o app Spotify aberto nela e o nome igual ao do destino ("LG TV" = "TV LG").
+      const words = (v) => String(v || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      const dest = sp ? words(sp.a.source) : [];
+      const isDest = (x) => dest.length > 0 && dest.every((w) => words(`${x.name} ${x.a.friendly_name || ""}`).includes(w));
+      const viaSp = (x) => /scdn\.co|spotifycdn/.test(x.a.entity_picture || "") || (/^spotify/i.test(x.a.source || x.a.app_name || "") && isDest(x));
       const same = !pick ? [] : isSp ? devs.filter((x) => x.playing === pick.playing && x.media && viaSp(x)) : pick.title ? devs.filter((x) => x.title === pick.title && x.playing === pick.playing) : [pick];
       const names = same.length ? same.map((x) => x.name).join(", ") : isSp ? pick.a.source || "" : pick ? pick.name : "";
-      return { sp, devs, act, pick, isSp, viaSp, same, names };
+      return { sp, devs, act, pick, isSp, viaSp, isDest, same, names };
     }
 
     _tileMdCapa() {
@@ -3106,14 +3109,16 @@
 
     _tileMdAgora() {
       // Um bloco só: o Spotify tem prioridade; sem música nele, mostra a TV ou caixa que estiver tocando.
-      const { sp, devs, act, pick, isSp, viaSp, same, names } = this._mdMain();
+      const { sp, devs, act, pick, isSp, viaSp, isDest, same, names } = this._mdMain();
       const ids = [...new Set([...(isSp && pick.playing ? [pick.s.entity_id] : []), ...act.filter((x) => x.has(x.s, 1) && !(isSp && viaSp(x))).map((x) => x.s.entity_id)])];
       const stop = ids.length > 1 ? `<button class="act sm" data-action="call" data-service="media_player.media_pause" data-data="${esc(JSON.stringify({ entity_id: ids }))}">${icon("pause", "mini")}Pausar tudo</button>` : "";
       const others = act.filter((x) => x !== pick && !same.includes(x) && !(isSp && viaSp(x))).map((x) => `${x.name}${x.title ? `: ${x.title}` : ""}`);
       const list = sp ? sp.a.source_list || [] : [], to = sp && this._spTarget(sp);
       const where = !this._mdConf().spotify ? "" : !sp ? `<p class="muted small">Sem ligação com o Spotify agora.</p>`
         : list.length ? `<div class="md-to"><span class="muted small">Tocar em</span><div class="pills">${list.map((o) => `<button class="pill ${to === o ? "on" : ""}" ${sp.has(sp.s, 2048) ? "" : "disabled"} data-action="sp-to" data-v="${esc(o)}" aria-pressed="${to === o}">${esc(o)}</button>`).join("")}</div></div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`;
-      const vol = pick ? this._mdVolume(pick, true, true) : "";
+      // O Spotify não muda o volume de alguns aparelhos (TV): usa o do próprio aparelho.
+      const volDev = pick && isSp && !pick.vol ? same.find((x) => isDest(x) && (x.vol || x.step)) || pick : pick;
+      const vol = volDev ? this._mdVolume(volDev, true, true) : "";
       const tv = devs.filter((x) => x.g.tv && x.on).map((x) => x.name);
       const info = pick ? `<b class="md-t">${esc(pick.title || this._mdApp(pick) || pick.name)}</b>
           <span>${esc([pick.artist, pick.a.media_album_name !== pick.artist ? pick.a.media_album_name : ""].filter(Boolean).join(" · "))}</span>
@@ -3135,11 +3140,15 @@
 
     _spLoad(id) {
       const L = this._spL;
-      if (!this._hass.callWS || this._spLoading || (L && Date.now() - L.ts < (L.err ? 6e4 : 6e5))) return;
+      if (!this._hass.callWS || this._spLoading || (L && Date.now() - L.ts < (L.err ? (L.err > 3 ? 6e4 : 4e3) : 6e5))) return;
       this._spLoading = true;
       this._hass.callWS({ type: "media_player/browse_media", entity_id: id, media_content_type: "spotify://current_user_playlists", media_content_id: "current_user_playlists" })
         .then((r) => { this._spL = { ts: Date.now(), items: (r.children || []).filter((c) => c.can_play) }; })
-        .catch(() => { this._spL = { ts: Date.now(), items: (L && L.items) || [], err: true }; })
+        .catch(() => { this._spL = { ts: Date.now(), items: (L && L.items) || [], err: ((L && L.err) || 0) + 1 };
+          // Falha passageira (celular reconectando): tenta de novo em segundos; depois de 3, a cada minuto.
+          clearTimeout(this._spRetry);
+          this._spRetry = setTimeout(() => { if (this.isConnected) this._schedule(); }, this._spL.err > 3 ? 61e3 : 4500);
+        })
         .then(() => { this._spLoading = false; if (this._sliding) this._schedule(); else this._render(); });
     }
 
@@ -3236,7 +3245,7 @@
           ${this._mdArt({ media: true, a: { entity_picture: i.thumbnail }, icon: "playlist-music" })}<span>${busy ? "Abrindo..." : esc(i.title)}</span></button>`;
       };
       const body = !L ? `<p class="muted">Buscando suas playlists...</p>`
-        : !all.length ? `<p class="muted">${L.err ? "O Spotify não respondeu. Tento de novo em um minuto." : "Nenhuma playlist nesta conta."}</p>`
+        : !all.length ? `<p class="muted">${L.err ? (L.err > 3 ? "O Spotify não respondeu. Tento de novo em um minuto." : "O Spotify não respondeu. Tentando de novo...") : "Nenhuma playlist nesta conta."}</p>`
         : !show.length ? `<p class="muted">Nenhuma playlist com esse nome.</p>` : `<div class="sp-g ${q || this._spAll ? "" : "min"}">${show.map(card).join("")}</div>`;
       return `${this._head("Playlists", "playlist-music")}
         <div class="sp-bar"><input class="sp-q" type="search" placeholder="Buscar playlist" value="${esc(this._spQ || "")}" aria-label="Buscar playlist">${sh}</div>
@@ -5101,7 +5110,6 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .ltile .muted, .app[theme="vaulttec"] .ltile.on .muted { color:inherit; opacity:1; }
 .pc { display:block; background:center/100% 100% no-repeat; } .pc.lamp { width:38px; height:38px; } .ltile.on .pc.lamp { filter:drop-shadow(0 0 8px rgba(255,165,50,.95)); } .pc.chave { width:74px; height:111px; filter:drop-shadow(2px 4px 3px rgba(0,0,0,.55)); }
 .lk { position:relative; flex:none; width:var(--kw, 150px); aspect-ratio:128/112; cursor:pointer; touch-action:pan-y; } .lk input { position:absolute; inset:0; opacity:0; pointer-events:none; } .lk .pc { position:absolute; left:18.75%; top:14.3%; width:62.5%; height:71.4%; pointer-events:none; filter:drop-shadow(3px 5px 4px rgba(0,0,0,.6)); }
-.md-vol.kn { flex-direction:column; gap:8px; } .kn-b { display:flex; align-items:center; justify-content:center; gap:16px; } .md-p .md-vol.kn { --kw:176px; }
 .l-val.kv { display:inline-flex; align-items:center; gap:7px; min-width:0; font-size:28px; line-height:1; } .kv .pct { font-size:19px; font-weight:600; font-family:var(--font-head); color:var(--text); }
 .lk span { position:absolute; font-size:clamp(11.5px, calc(var(--kw, 150px) * .075), 14px); line-height:1; transform:translate(-50%, -50%); pointer-events:none; }
 /* luzes-piloto e barras */
