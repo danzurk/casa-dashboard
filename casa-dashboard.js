@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.18.0";
+  const VERSION = "0.18.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -2841,13 +2841,13 @@
       return "";
     }
 
-    _mdPadHtml(x) {
+    _mdPadHtml(x, open) {
       // Controle direcional: comandos do Android TV (remote) ou da LG webOS (webostv).
       const lg = x.d.remote === "webostv", id = lg ? x.key : x.d.remote;
       const K = lg ? { up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", ok: "ENTER", home: "HOME", back: "BACK" }
         : { up: "DPAD_UP", down: "DPAD_DOWN", left: "DPAD_LEFT", right: "DPAD_RIGHT", ok: "DPAD_CENTER", home: "HOME", back: "BACK" };
       const b = (k, ico, label) => this._mdBtn(ico, label, lg ? "webostv.button" : "remote.send_command", id, false, lg ? { button: K[k] } : { command: K[k] }, `mp-${k}`);
-      return `<div class="md-pad">${b("back", "arrow-u-left-top", "Voltar")}${b("up", "chevron-up", "Para cima")}${b("home", "home-outline", "Tela inicial")}${b("left", "chevron-left", "Esquerda")}${b("ok", "circle-medium", "OK")}${b("right", "chevron-right", "Direita")}${b("down", "chevron-down", "Para baixo")}</div>`;
+      return `<div class="md-pad ${open ? "open" : ""}">${b("back", "arrow-u-left-top", "Voltar")}${b("up", "chevron-up", "Para cima")}${b("home", "home-outline", "Tela inicial")}${b("left", "chevron-left", "Esquerda")}${b("ok", "circle-medium", "OK")}${b("right", "chevron-right", "Direita")}${b("down", "chevron-down", "Para baixo")}</div>`;
     }
 
     _mdPanel(x) {
@@ -2868,16 +2868,16 @@
         return `<button class="pill ${cur ? "on" : ""}" data-action="call" data-service="media_player.${p.source ? "select_source" : "play_media"}" data-entity="${esc(id)}" data-data="${esc(JSON.stringify(data))}">${esc(p.name || p.source || p.app)}</button>`;
       }).join("") : "";
       const sel = x.on && tv && x.src ? `<select class="md-sel" data-src="${esc(x.src.entity_id)}" aria-label="Todas as fontes de ${esc(x.name)}"><option value="">Todas as fontes</option>${x.src.attributes.source_list.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>` : "";
-      return `<div class="md-p ${x.playing ? "play" : ""} ${tv && !x.on ? "off" : ""}">
+      return `<div class="md-p ${x.playing ? "play" : ""} ${tv && !x.on ? "off" : ""}"><div class="md-in">
         <div class="md-top">
           <button class="md-id" data-action="more-info" data-entity="${esc(x.s.entity_id)}">${this._mdArt(x)}<span class="md-nm"><b>${esc(x.name)}</b><span class="muted">${esc([x.area, state].filter(Boolean).join(" · "))}</span></span></button>${power}
         </div>
         ${tv && !x.on ? "" : `<div class="md-now">${line}</div>`}
         ${tv && !x.on ? "" : this._mdTransport(x)}
         ${this._mdVolume(x)}
-        ${apps || sel || pad ? `<div class="pills md-apps">${apps}${sel}${pad ? `<button class="pill ${open ? "on" : ""}" data-action="md-pad" data-v="${esc(x.key)}" aria-expanded="${!!open}">${icon("gamepad-circle-outline", "mini")}Controle</button>` : ""}</div>` : ""}
-        ${open ? this._mdPadHtml(x) : ""}
-      </div>`;
+        ${apps || sel || pad ? `<div class="pills md-apps">${apps}${sel}${pad ? `<button class="pill md-ctl ${open ? "on" : ""}" data-action="md-pad" data-v="${esc(x.key)}" aria-expanded="${!!open}">${icon("gamepad-circle-outline", "mini")}Controle</button>` : ""}</div>` : ""}
+        ${pad ? this._mdPadHtml(x, open) : ""}
+      </div></div>`;
     }
 
     _tileMdGrupo(t) {
@@ -4458,8 +4458,9 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* favoritos */
 /* Mídia */
-.md-g { display:flex; flex-wrap:wrap; gap:12px; } .md-p { flex:1 1 270px; min-width:0; display:flex; flex-direction:column; gap:12px; padding:14px; border-radius:var(--radius-sm); background:var(--soft); }
+.md-g { display:flex; flex-wrap:wrap; gap:12px; } .md-p { flex:1 1 270px; min-width:0; display:flex; container-type:inline-size; padding:14px; border-radius:var(--radius-sm); background:var(--soft); }
 .md-p.off { flex-grow:0; } .md-p.play { box-shadow:inset 0 0 0 1.5px var(--accent); }
+.md-in { flex:1; min-width:0; display:flex; flex-direction:column; gap:12px; }
 .md-top { display:flex; align-items:center; gap:10px; } .md-id { display:flex; align-items:center; gap:12px; min-width:0; flex:1; } .md-nm { display:flex; flex-direction:column; min-width:0; line-height:1.3; } .md-nm .muted { font-size:.85em; }
 .md-art { position:relative; flex:none; width:52px; height:52px; border-radius:12px; overflow:hidden; background:var(--soft); display:flex; align-items:center; justify-content:center; --mdc-icon-size:28px; } .md-art i { position:absolute; inset:0; background:center/cover no-repeat; }
 .md-art.md-xl { width:168px; height:168px; border-radius:18px; } .md-art.md-xl ha-icon { --mdc-icon-size:72px; }
@@ -4468,7 +4469,14 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .act.md-pw { flex:none; }
 .md-vol { display:flex; align-items:center; justify-content:center; gap:10px; } .md-vol input[type=range]:not(.lk input) { flex:1; min-width:0; height:26px; margin:0; accent-color:var(--accent); cursor:pointer; touch-action:pan-y; } .md-vol .l-val { min-width:3.2em; text-align:right; font-variant-numeric:tabular-nums; }
 .md-apps { margin-top:auto; } .md-apps .pill { min-height:36px; } .md-sel { font:inherit; font-size:.85em; min-height:36px; max-width:100%; padding:4px 10px; border-radius:99px; border:1px solid var(--card-border); background:#1a1f33; color:var(--text); }
-.md-pad { display:grid; grid-template-columns:repeat(3, 60px); gap:6px; justify-content:center; } .md-pad .act.md-b { min-width:0; min-height:50px; } .md-pad .mp-down { grid-column:2; }
+.md-pad:not(.open) { display:none; } .md-pad { display:grid; grid-template-columns:repeat(3, 60px); gap:6px; justify-content:center; } .md-pad .act.md-b { min-width:0; min-height:50px; } .md-pad .mp-down { grid-column:2; }
+/* aparelho sozinho na linha: atalhos à esquerda, som no meio, controle direcional sempre aberto à direita */
+@container (min-width:760px) {
+  .md-in { display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 340px) auto; grid-template-areas:"top tr pad" "now vol pad" "apps vol pad"; grid-template-rows:auto auto 1fr; gap:14px 36px; align-items:center; }
+  .md-in > .md-top { grid-area:top; } .md-in > .md-now { grid-area:now; font-size:1.3em; } .md-in > .md-tr { grid-area:tr; } .md-in > .md-vol { grid-area:vol; } .md-in > .md-pad, .md-in > .md-pad:not(.open) { grid-area:pad; display:grid; }
+  .md-in > .md-apps { grid-area:apps; margin:0; align-self:stretch; display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; } .md-in .md-apps .pill { min-height:54px; justify-content:center; font-size:1em; } .md-in .md-apps .md-sel { width:100%; min-height:54px; font-size:1em; } .md-in .md-ctl { display:none; }
+  .md-in .act.md-b { min-width:58px; min-height:54px; } .md-in .act.md-play { min-width:96px; }
+}
 .md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.55em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; margin-top:4px; }
 .md-pg { display:flex; align-items:center; gap:10px; font-size:.82em; font-variant-numeric:tabular-nums; } .md-pg .bar { flex:1; }
 .md-offs { display:flex; flex-wrap:wrap; gap:12px 28px; opacity:.75; } .md-offs .md-id { flex:0 1 auto; }
