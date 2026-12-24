@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.24.2";
+  const VERSION = "0.24.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -4823,8 +4823,8 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 }
 .md-hero { display:flex; gap:22px; align-items:center; flex:1; } .md-rows { display:flex; flex-direction:column; gap:10px; } .md-r { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--soft); } .md-r .md-id { flex:1 1 170px; } .md-r .md-vol { flex:1 1 230px; } .md-r .md-art { width:44px; height:44px; } .md-r.play .md-art { color:var(--accent); }
 .app[theme="vaulttec"] .md-r { background:rgba(0,0,0,.09); box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.18); border-radius:4px; }
-.md-ctl { display:flex; flex-direction:column; align-items:flex-start; gap:18px; } .app .md-ctl .md-tr { gap:12px; } .app .md-ctl .act.md-b { min-width:76px; min-height:68px; } .app .md-ctl .md-b ha-icon { --mdc-icon-size:36px; width:36px; height:36px; } .app .md-ctl .act.md-play { min-width:112px; } .app .md-ctl .md-play ha-icon { --mdc-icon-size:44px; width:44px; height:44px; } .md-info > .md-vol { margin:10px 0 6px; justify-content:flex-start; } .md-to { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; } .md-to .pill { min-height:38px; }
-.md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; overflow-wrap:anywhere; } .md-t { font-size:1.9em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; }
+.md-ctl { display:flex; flex-direction:column; align-items:center; gap:26px; } .md-ctl .md-to, .md-ctl .md-to .pills { justify-content:center; } .app .md-ctl .md-tr { gap:12px; } .app .md-ctl .act.md-b { min-width:76px; min-height:68px; } .app .md-ctl .md-b ha-icon { --mdc-icon-size:36px; width:36px; height:36px; } .app .md-ctl .act.md-play { min-width:112px; } .app .md-ctl .md-play ha-icon { --mdc-icon-size:44px; width:44px; height:44px; } .md-info > .md-vol { justify-content:flex-start; } .md-info > .md-t { margin-bottom:-18px; } .md-info > span + span { margin-top:-18px; } .md-to { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; } .md-to .pill { min-height:38px; }
+.md-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:26px; overflow-wrap:anywhere; } .md-t { font-size:1.9em; line-height:1.2; font-family:var(--font-head); } .md-info .md-tr { justify-content:flex-start; }
 .md-pg { display:flex; align-items:center; gap:10px; font-size:.82em; font-variant-numeric:tabular-nums; } .md-pg .bar { flex:1; }
 .md-offs { display:flex; flex-wrap:wrap; gap:12px 28px; opacity:.75; } .md-offs .md-id { flex:0 1 auto; }
 .sp-bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; } .sp-q { font:inherit; flex:0 1 320px; min-width:0; min-height:42px; padding:6px 14px; border-radius:99px; border:1px solid var(--card-border); background:var(--soft); color:var(--text); } .sp-q::placeholder { color:var(--muted); opacity:1; }
