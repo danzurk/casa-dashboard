@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.12.0";
+  const VERSION = "0.13.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -1127,7 +1127,11 @@
       tiles.forEach((t, i) => {
         const w = this._tileEls[i];
         const ec = this._embedConf(t);
-        if (ec) return this._mountEmbed(w, t, ec, ekeys[i]);
+        if (ec) {
+          this._mountEmbed(w, t, ec, ekeys[i]);
+          if (t.type === "robo") this._roboInfo(w, t);
+          return;
+        }
         let body = this._tileBody(t);
         if (body && this._vt) body = this._ledify(body);
         w.hidden = !body;
@@ -1268,9 +1272,12 @@
         purificador: this._tilePurificador,
         controle: this._tileControle,
         en_vazio: this._tileEnVazio,
-        en_resumo: this._tileEnResumo,
+        en_fluxo: this._tileEnFluxo,
+        en_destaques: this._tileEnDestaques,
+        en_conta: this._tileEnConta,
+        en_semana: this._tileEnSemana,
+        en_impressoes: this._tileEnImpressoes,
         en_diario: this._tileEnDiario,
-        en_perfil: this._tileEnPerfil,
         en_partilha: this._tileEnPartilha,
         en_aparelho: this._tileEnAparelho,
         en_mensal: this._tileEnMensal,
@@ -1720,6 +1727,27 @@
         ${lvv != null && mode === "Favorite" ? `<div class="pur-lv"><span class="muted small">Nível favorito</span>${step(-1)}<b>${num(lvv, 0)}</b><span class="muted small">/ ${lmax}</span>${step(1)}</div>` : ""}
         ${flv != null ? `<div class="muted small">${icon(flv <= 5 ? "air-filter" : "air-filter", "mini")}Filtro: ${num(flv, 0)}%${flv <= 5 ? ` · <b class="q-bad">trocar o filtro</b>` : ""}</div><span class="bar"><i style="width:${Math.min(flv, 100)}%"></i></span>` : ""}
         <div class="robo-btns">${tog(t.lock, "Bloqueio", "lock-outline")}${tog(t.light, "Luz da tela", "lightbulb-outline")}${tog(t.alarm, "Som", "volume-high")}</div>`;
+    }
+
+    _roboInfo(w, t) {
+      // O vacuum-card não mostra o tempo da limpeza atual nem o compartimento cheio: vão numa linha acima dele.
+      const host = w.querySelector(":scope > .embed"), v = t.vacuum && this._st(t.vacuum);
+      if (!host || !v) return;
+      let box = w.querySelector(":scope > .robo-info");
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "robo-info";
+        w.insertBefore(box, host);
+      }
+      const a = v.attributes, bin = t.bin_full && this._st(t.bin_full);
+      const min = Number.isFinite(a.cleaning_time) ? a.cleaning_time : (Date.now() - Date.parse(v.last_changed)) / 60000;
+      const txt = { cleaning: `Limpando há ${this._dur(min * 60000)}`, returning: "Voltando à base", docked: `Na base ${this._ago(v.last_changed)}`, paused: "Em pausa", error: "Precisa de ajuda" }[v.state] || "Parado";
+      const full = (bin && bin.state === "on") || a.bin_full === true;
+      const html = `<span>${icon("timer-outline", "mini")}${esc(txt)}</span>${a.bin_present === false ? `<span class="chip bad">Sem o compartimento de pó</span>` : full ? `<span class="chip bad">Compartimento cheio: esvazie</span>` : ""}`;
+      if (box._html !== html) {
+        box._html = html;
+        box.innerHTML = html;
+      }
     }
 
     _tileRobo(t) {
@@ -2548,11 +2576,14 @@
       const c = this._enConf();
       if (!c.devices.length) return [{ type: "en_vazio", span: 3 }];
       return [
-        { type: "en_resumo", span: 3 },
-        { type: "en_diario", span: 3 },
-        { type: "en_perfil", span: 2 },
-        { type: "en_partilha", span: 1 },
+        { type: "en_fluxo", span: 3 },
+        { type: "en_destaques", span: 3 },
+        { type: "en_conta", span: 3 },
+        { type: "en_semana", span: 3 },
         ...c.devices.map((d) => ({ type: "en_aparelho", dev: d.i })),
+        { type: "en_partilha", span: 1 },
+        { type: "en_impressoes", span: 3 },
+        { type: "en_diario", span: 3 },
         { type: "en_mensal", span: 3 },
       ];
     }
@@ -2572,14 +2603,25 @@
       const days = this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(),
         statistic_ids: eIds, period: "day", types: ["change"], units: { energy: "kWh" } });
       const hrs = pIds.length ? this._hass.callWS({ type: "recorder/statistics_during_period",
-        start_time: new Date(Date.now() - 14 * 864e5).toISOString(), statistic_ids: pIds, period: "hour", types: ["mean"] }) : Promise.resolve({});
+        start_time: new Date(Date.now() - 28 * 864e5).toISOString(), statistic_ids: pIds, period: "hour", types: ["mean"] }) : Promise.resolve({});
       const months = this._hass.callWS({ type: "recorder/statistics_during_period",
         start_time: new Date(now.getFullYear(), now.getMonth() - 11, 1).toISOString(),
         statistic_ids: eIds, period: "month", types: ["change"], units: { energy: "kWh" } });
       Promise.all([days, hrs, months]).then(([d, h, mo]) => {
-        this._enData = { days: d || {}, hours: h || {}, months: mo || {} };
+        this._enData = { ...this._enData, partial: false, days: d || {}, hours: h || {}, months: mo || {} };
         this._schedule();
       }).catch(() => { this._enAt = 0; });
+      const p = this._enPrinter(c);
+      if (!p) return;
+      const since = new Date(Date.now() - 10 * 864e5).toISOString(); // o HA guarda os dados de 5 minutos por cerca de 10 dias
+      Promise.all([
+        this._hass.callWS({ type: "history/history_during_period", start_time: since, entity_ids: ["print_status", "task_name", "print_weight"].map((k) => p.prefix + k),
+          minimal_response: true, no_attributes: true, significant_changes_only: false }),
+        this._hass.callWS({ type: "recorder/statistics_during_period", start_time: since, statistic_ids: [p.d.energy], period: "5minute", types: ["change"], units: { energy: "kWh" } }),
+      ]).then(([hist, kwh]) => {
+        this._enData = { days: {}, hours: {}, months: {}, partial: !this._enData, ...this._enData, prints: { hist: hist || {}, kwh: kwh || {} } };
+        this._schedule();
+      }).catch(() => {});
     }
 
     _dayKey(ts) {
@@ -2596,12 +2638,15 @@
       const byDay = {};
       const add = (k, i, v) => { (byDay[k] = byDay[k] || c.devices.map(() => 0))[i] += v; };
       c.devices.forEach((d) => {
+        let seen = 0; // hoje, pelo histórico: vale quando a tomada está sem sinal
         for (const r of (data && data.days[d.energy]) || []) {
           const k = this._dayKey(r.start);
-          if (k !== todayK && Number.isFinite(r.change)) add(k, d.i, Math.max(r.change, 0));
+          if (!Number.isFinite(r.change)) continue;
+          if (k !== todayK) add(k, d.i, Math.max(r.change, 0));
+          else seen = Math.max(r.change, 0);
         }
         const s = d.energy && this._st(d.energy);
-        add(todayK, d.i, s && !dead(s) ? parseFloat(s.state) || 0 : 0);
+        add(todayK, d.i, s && !dead(s) ? parseFloat(s.state) || 0 : seen);
       });
       const series = [];
       for (let n = 29; n >= 0; n--) {
@@ -2617,13 +2662,10 @@
       const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const prevKey = this._dayKey(pm).slice(0, 7);
       const dom = now.getDate();
-      let month = c.devices.map(() => 0), prevSame = 0, prevSameDays = 0, prevFull = 0;
+      let month = c.devices.map(() => 0), prevFull = 0;
       for (const [k, v] of Object.entries(byDay)) {
         if (k.startsWith(monthKey)) v.forEach((x, i) => (month[i] += x));
-        if (k.startsWith(prevKey)) {
-          prevFull += sum(v);
-          if (parseInt(k.slice(8), 10) < dom) { prevSame += sum(v); prevSameDays++; }
-        }
+        if (k.startsWith(prevKey)) prevFull += sum(v);
       }
       const monthTotal = sum(month);
       const monthBeforeToday = monthTotal - sum(byDay[todayK] || [0]);
@@ -2632,19 +2674,23 @@
       const today = byDay[todayK] || c.devices.map(() => 0);
       const yK = this._dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
       const yesterday = byDay[yK] || null;
-      // Perfil horário: média de W por hora do dia (últimos 14 dias).
-      const prof = Array.from({ length: 24 }, () => c.devices.map(() => []));
+      // Semana típica: média de W por dia da semana e hora (últimas 4 semanas).
+      const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => c.devices.map(() => [0, 0])));
       c.devices.forEach((d) => {
         for (const r of (data && data.hours[d.power]) || []) {
-          if (Number.isFinite(r.mean)) prof[new Date(r.start).getHours()][d.i].push(r.mean);
+          if (!Number.isFinite(r.mean)) continue;
+          const t = new Date(r.start), q = cells[t.getDay()][t.getHours()][d.i];
+          q[0] += r.mean; q[1]++;
         }
       });
-      const profile = prof.map((h) => h.map((a) => (a.length ? sum(a) / a.length : 0)));
+      const week = cells.map((x) => x.map((y) => y.map((q) => (q[1] ? q[0] / q[1] : 0))));
+      const prevDim = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+      const prevDays = Object.keys(byDay).filter((k) => k.startsWith(prevKey)).length;
       const nowW = c.devices.map((d) => {
         const s = d.power && this._st(d.power);
         return s && !dead(s) ? parseFloat(s.state) || 0 : null;
       });
-      return { c, series, avg, avgDev, month, monthTotal, prevSame, prevSameDays, prevFull, projection, today, yesterday, profile, nowW, dom, dim, loaded: !!data };
+      return { c, series, byDay, avg, avgDev, month, monthTotal, monthKey, prevKey, prevDim, prevOk: prevDays >= prevDim - 2 && prevFull > 0, prevFull, projection, today, yesterday, week, nowW, dom, dim, loaded: !!data && !data.partial };
     }
 
     _kwh(v, d = 2) {
@@ -2663,35 +2709,211 @@
       return `${this._head("Energia", "lightning-bolt")}<p class="muted">Adicione a opção <code>energy.devices</code> à configuração para ver os consumos.</p>`;
     }
 
-    _tileEnResumo() {
+    _enPrinter(c) {
+      // Impressora 3D ligada a um dos aparelhos: pela opção `printer` ou pela mesma tomada do cartão impressora_painel.
+      const tiles = [...(this._config.tiles || []), ...Object.values(this._config.areas || {}).flatMap((a) => a.tiles || [])];
+      for (const d of c.devices) {
+        const t = tiles.find((x) => x.type === "impressora_painel" && x.prefix && ((x.power && x.power === d.switch) || (x.power_sensor && x.power_sensor === d.power)));
+        const prefix = d.printer || (t && t.prefix);
+        if (prefix && d.energy) return { d, prefix };
+      }
+      return null;
+    }
+
+    _enPrints() {
+      // Impressões dos últimos dias, com o consumo da tomada entre o início e o fim de cada uma.
+      const p = this._enPrinter(this._enConf());
+      const h = this._enData && this._enData.prints;
+      if (!p || !h) return [];
+      const at = (x) => (x.lu || x.lc) * 1000;
+      const ON = ["prepare", "running", "pause", "slicing", "init"], OFF = ["finish", "failed", "idle"];
+      const runs = [];
+      let cur = null;
+      (h.hist[`${p.prefix}print_status`] || []).forEach((x, i) => {
+        if (ON.includes(x.s) && !cur) cur = { a: at(x), cut: i === 0 };
+        else if (OFF.includes(x.s) && cur) {
+          runs.push({ ...cur, b: at(x), bad: x.s === "failed" });
+          cur = null;
+        }
+      });
+      if (cur) runs.push({ ...cur, b: Date.now(), live: true });
+      const rows = (h.kwh[p.d.energy] || []).slice(1); // a primeira linha traz o acumulado desde sempre
+      const first = rows.length ? rows[0].start : Infinity;
+      const last = (k, a, b) => (h.hist[`${p.prefix}${k}`] || []).filter((x) => at(x) >= a && at(x) <= b && !["unknown", "unavailable", "", "0"].includes(x.s)).pop();
+      return runs.filter((r) => !r.cut && r.a >= first && r.b - r.a >= 10 * 60000).map((r) => {
+        const before = last("task_name", 0, r.b), w = last("print_weight", r.a, r.b);
+        const name = (before ? before.s : "Impressão").replace(/\.(3mf|stl|gcode)$/i, "").replace(/_plate_(\d+)$/, ", placa $1").replace(/_+/g, " ").trim();
+        // Se a tomada ficou sem sinal no início, no fim ou na virada do dia, a soma não é confiável.
+        const i0 = rows.findIndex((x) => x.start >= r.a - 150000), q = rows.filter((x) => x.start >= r.a - 150000 && x.start < r.b), G = 20 * 60000;
+        const ok = i0 > 0 && q.length > 0 && q[0].start <= r.a + G && rows[i0 - 1].start >= r.a - G && q[q.length - 1].start >= r.b - G
+          && q.every((x, i) => !i || x.start - q[i - 1].start <= G || this._dayKey(x.start) === this._dayKey(q[i - 1].start));
+        return { ...r, name, g: w ? parseFloat(w.s) : null, kwh: ok ? q.reduce((s, x) => s + Math.max(x.change || 0, 0), 0) : null };
+      }).filter((x) => !/^auto cali/i.test(x.name)).reverse();
+    }
+
+    _dur(ms) {
+      const m = Math.round(ms / 60000);
+      return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+    }
+
+    _tileEnFluxo() {
+      // Da rede para cada aparelho: a grossura e a velocidade do fio seguem a potência de agora.
       this._enLoad();
       const m = this._enModel();
       const c = m.c;
       const sum = (a) => a.reduce((x, y) => x + (y || 0), 0);
-      const nowTotal = m.nowW.some((x) => x !== null) ? sum(m.nowW) : null;
-      const todayT = sum(m.today);
-      let cmp = "";
-      if (m.prevSameDays >= Math.min(m.dom - 1, 5) && m.prevSame > 0 && m.dom > 1) {
-        const cur = m.monthTotal - todayT;
-        const pct = ((cur - m.prevSame) / m.prevSame) * 100;
-        const up = pct >= 0;
-        cmp = `<span class="delta ${up ? "up" : "down"}">${icon(up ? "arrow-up" : "arrow-down", "mini")}${num(Math.abs(pct), 0)}% vs mesmo período do mês passado</span>`;
-      }
-      const kpi = (label, val, unit, sub = "") =>
-        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>${unit}</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
-      const avgToday = m.avg ? `${todayT >= m.avg ? "acima" : "abaixo"} da média` : "";
+      const known = m.nowW.some((x) => x !== null);
+      const total = sum(m.nowW), todayT = sum(m.today);
+      const kpi = (label, val, sub = "") =>
+        `<div class="kpi"><span class="kpi-l">${label}</span><span class="kpi-v">${val}<small>kWh</small></span>${sub ? `<span class="kpi-s muted">${sub}</span>` : ""}</div>`;
+      const rows = c.devices.map((d) => {
+        const w = m.nowW[d.i], on = w !== null && w >= 2;
+        const speed = w > 400 ? 0.5 : w > 150 ? 0.9 : w > 40 ? 1.5 : 2.6;
+        return `<div class="fx-row s${d.i % 4} ${on ? "on" : ""}">
+          <span class="fx-wire" style="--h:${on ? (4 + Math.min(w / 600, 1) * 12).toFixed(0) : 3}px;--v:${speed}s"><i></i></span>
+          <span class="fx-node">${icon((d.icon || "power-plug-outline").replace(/^mdi:/, ""))}</span>
+          <span class="fx-t"><b>${w === null ? "sem sinal" : `${num(w, 0)} W`}</b><span>${esc(d.name)}</span><span class="muted small">hoje ${this._kwh(m.today[d.i])} kWh</span></span>
+        </div>`;
+      }).join("");
+      const pct = m.avg ? (todayT / m.avg) * 100 : null;
       return `
-        ${this._head("Energia", "lightning-bolt", `<span class="chip">aparelhos monitorados</span>`)}
-        <div class="kpis">
-          ${kpi("Agora", nowTotal === null ? "–" : num(nowTotal, 0), "W", m.nowW.map((w, i) => (w === null ? "" : `${esc(c.devices[i].name.split(" ")[0])} ${num(w, 0)} W`)).filter(Boolean).join(" · "))}
-          ${kpi("Hoje", this._kwh(todayT), "kWh", [this._money(todayT, c), avgToday].filter(Boolean).join(" · "))}
-          ${kpi("Ontem", m.yesterday ? this._kwh(sum(m.yesterday)) : "–", "kWh", m.yesterday ? this._money(sum(m.yesterday), c) : "")}
-          ${kpi("Média diária", this._kwh(m.avg), "kWh", "últimos 30 dias")}
-          ${kpi("Este mês", this._kwh(m.monthTotal, 1), "kWh", this._money(m.monthTotal, c))}
-          ${kpi("Previsão do mês", this._kwh(m.projection, 0), "kWh", m.projection === null ? "" : this._money(m.projection, c) || `ao ritmo atual, ${m.dim} dias`)}
+        ${this._head("Energia agora", "lightning-bolt", `<span class="chip">aparelhos monitorados</span>`)}
+        <div class="flx">
+          <div class="fx-src"><span class="fx-bolt">${icon("transmission-tower")}</span><b>${known ? `${num(total, 0)} W` : "–"}</b>
+            <span class="muted small">${known && c.price ? `${num((total / 1000) * c.price, 2)} ${esc(c.currency)} por hora` : "potência total"}</span></div>
+          <div class="fx-rows" style="--n:${c.devices.length}">${rows}</div>
         </div>
-        ${cmp ? `<div class="en-cmp">${cmp}</div>` : ""}
+        <div class="kpis">
+          ${kpi("Hoje", this._kwh(todayT), [this._money(todayT, c), pct === null ? "" : `${num(pct, 0)}% de um dia médio`].filter(Boolean).join(" · "))}
+          ${kpi("Ontem", m.yesterday ? this._kwh(sum(m.yesterday)) : "–", m.yesterday ? this._money(sum(m.yesterday), c) : "")}
+          ${kpi("Média diária", this._kwh(m.avg), ["últimos 30 dias", m.avg === null ? "" : this._money(m.avg, c)].filter(Boolean).join(" · "))}
+        </div>
         ${m.loaded ? "" : `<p class="muted small">Carregando o histórico…</p>`}`;
+    }
+
+    _enInsights(m) {
+      const c = m.c, out = [];
+      const sum = (a) => a.reduce((x, y) => x + (y || 0), 0);
+      const cost = (k) => this._money(k, c).replace(/&[^;]+;/g, "") || `${this._kwh(k)} kWh`;
+      const D = (d) => d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      if (m.prevOk && m.projection !== null) {
+        const p = (m.projection / m.prevFull - 1) * 100, flat = Math.abs(p) < 3;
+        out.push({ ico: flat ? "equal" : p > 0 ? "trending-up" : "trending-down", lvl: p > 10 ? "warn" : p <= 3 ? "ok" : "", big: flat ? "igual" : `${p > 0 ? "+" : "−"}${num(Math.abs(p), 0)}%`,
+          t: "previsão do mês contra o mês passado", s: `${cost(m.projection)} contra ${cost(m.prevFull)}.` });
+      }
+      const night = sum(m.week.map((r) => sum(r.slice(0, 6).map((x) => sum(x))))), all = sum(m.week.map((r) => sum(r.map((x) => sum(x)))));
+      if (all > 0) {
+        const p = (night / all) * 100;
+        out.push({ ico: "weather-night", lvl: "", big: `${num(p, 0)}%`, t: "do consumo é de madrugada, da 0h às 6h", s: `${this._kwh(night / 1000)} kWh por semana${c.price ? `, ${cost(night / 1000)}` : ""}.` });
+      }
+      const past = m.series.slice(0, -1).filter((s) => s.vals);
+      if (past.length >= 7) {
+        const top = past.reduce((a, b) => (sum(b.vals) > sum(a.vals) ? b : a)), t = sum(top.vals);
+        const who = top.vals.indexOf(Math.max(...top.vals));
+        out.push({ ico: "podium-gold", lvl: "", big: `${this._kwh(t)} kWh`, t: `no dia de maior consumo: ${D(top.date)}`, s: `${m.avg ? `${num(t / m.avg, 1)} vezes a média. ` : ""}${c.devices[who].name}: ${num((top.vals[who] / t) * 100, 0)}%.` });
+      }
+      const pr = this._enPrints().filter((x) => !x.live && x.kwh !== null);
+      if (pr.length) {
+        const k = sum(pr.map((x) => x.kwh));
+        out.push({ ico: "printer-3d-nozzle-outline", lvl: "", big: cost(k / pr.length), t: "de energia por impressão 3D, em média", s: `${pr.length} ${pr.length === 1 ? "impressão medida" : "impressões medidas"} desde ${D(new Date(pr[pr.length - 1].a))}.` });
+      }
+      return out;
+    }
+
+    _tileEnDestaques() {
+      this._enLoad();
+      const m = this._enModel();
+      if (!m.loaded) return `${this._head("Destaques", "creation-outline")}<p class="muted small">Carregando o histórico…</p>`;
+      const list = this._enInsights(m);
+      return list.length ? `${this._head("Destaques", "creation-outline")}
+        <div class="ins">${list.map((x) => `<div class="in ${x.lvl}"><span class="in-i">${icon(x.ico)}</span><b>${esc(x.big)}</b><span class="in-t">${esc(x.t)}</span><span class="muted small">${esc(x.s)}</span></div>`).join("")}</div>` : null;
+    }
+
+    _tileEnConta() {
+      // Gasto acumulado dia a dia: este mês, a previsão até o fim e o mês passado.
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const f = c.price || 1, unit = c.price ? c.currency : "kWh";
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+      const val = (k) => (k === null ? "–" : `${num(k * f, c.price ? 2 : 1)} ${unit}`);
+      const acc = (key, n) => { let t = 0; return Array.from({ length: n }, (_, i) => (t += sum(m.byDay[`${key}-${String(i + 1).padStart(2, "0")}`] || [0])) * f); };
+      const cur = acc(m.monthKey, m.dom), prev = m.prevOk ? acc(m.prevKey, m.prevDim) : [];
+      const end = m.projection === null ? null : m.projection * f;
+      const n = Math.max(m.dim, m.prevDim);
+      const ticks = this._ticks(Math.max(...cur, ...prev, end || 0, 0.1)), top = ticks[ticks.length - 1];
+      const X = (d) => (d / n) * 1000, Y = (v) => 1000 - (v / top) * 1000;
+      const pts = (a) => ["0,1000", ...a.map((v, i) => `${X(i + 1).toFixed(1)},${Y(v).toFixed(1)}`)].join(" ");
+      const mon = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
+      const hit = Array.from({ length: n }, (_, i) => {
+        const l = [`Dia ${i + 1}`];
+        if (i < cur.length) l.push(`${mon(m.monthKey)}: ${num(cur[i], 2)} ${unit}`);
+        else if (end !== null && i < m.dim) l.push(`previsão: ${num(cur[cur.length - 1] + ((end - cur[cur.length - 1]) * (i + 1 - m.dom)) / Math.max(m.dim - m.dom, 1), 2)} ${unit}`);
+        if (i < prev.length) l.push(`${mon(m.prevKey)}: ${num(prev[i], 2)} ${unit}`);
+        return `<div class="col hit" data-tip="${esc(l.join("\n"))}">${(i + 1) % 5 === 0 ? `<span class="xl">${i + 1}</span>` : ""}</div>`;
+      }).join("");
+      const fact = (ico, k, big, txt) => `<div class="yr-f"><span class="yr-i ct-${k}">${icon(ico)}</span><div><b>${esc(big)}</b><span class="muted small">${esc(txt)}</span></div></div>`;
+      return `
+        ${this._head("A conta do mês", "cash-multiple", `<span class="muted small">${esc(unit)} acumulados por dia</span>`)}
+        <div class="ct">
+          <div class="chart"><div class="plot ln-plot">
+            ${ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${num(t, t % 1 ? 1 : 0)}</span></div>`).join("")}
+            <svg class="ln-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+              <polygon class="ct-area" points="${pts(cur)} ${X(m.dom).toFixed(1)},1000"/>
+              ${prev.length ? `<polyline class="ln ct-prev" points="${pts(prev)}"/>` : ""}
+              ${end === null || m.dom >= m.dim ? "" : `<polyline class="ln ct-fore" points="${X(m.dom).toFixed(1)},${Y(cur[cur.length - 1]).toFixed(1)} ${X(m.dim).toFixed(1)},${Y(end).toFixed(1)}"/>`}
+              <polyline class="ln ct-cur" points="${pts(cur)}"/></svg>
+            <div class="cols">${hit}</div></div></div>
+          <div class="yr-r">
+            ${fact("calendar-today", "cur", val(m.monthTotal), `até hoje, dia ${m.dom} de ${m.dim}`)}
+            ${fact("calendar-end", "fore", val(m.projection), "previsão para o mês inteiro")}
+            ${m.prevOk ? fact("calendar-check", "prev", val(m.prevFull), `total de ${mon(m.prevKey)}`) : ""}
+          </div>
+        </div>`;
+    }
+
+    _tileEnSemana() {
+      // Mapa de calor: potência média por dia da semana e hora.
+      this._enLoad();
+      const m = this._enModel();
+      const c = m.c;
+      const pick = c.devices.some((d) => String(d.i) === this._enDev) ? +this._enDev : null;
+      const pills = c.devices.length > 1 ? `<div class="pills">${[["", "Tudo"], ...c.devices.map((d) => [String(d.i), d.name])].map(([v, l]) => `<button class="pill ${(pick === null ? "" : String(pick)) === v ? "on" : ""}" data-action="en-dev" data-v="${v}">${esc(l)}</button>`).join("")}</div>` : "";
+      const head = this._head("A semana hora a hora", "calendar-clock", pills);
+      const W = m.week.map((r) => r.map((x) => (pick === null ? x.reduce((a, b) => a + b, 0) : x[pick])));
+      const max = Math.max(...W.flat());
+      if (!(max > 0)) return `${head}<p class="muted">${m.loaded ? "Sem dados de potência." : "Carregando…"}</p>`;
+      const D = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], L = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+      const now = new Date();
+      let best = [0, 0];
+      const rows = [1, 2, 3, 4, 5, 6, 0].map((d) => `<span class="hm-d">${D[d]}</span>${W[d].map((v, h) => {
+        if (v > W[best[0]][best[1]]) best = [d, h];
+        return `<i class="${d === now.getDay() && h === now.getHours() ? "now" : ""}" style="--p:${(Math.sqrt(v / max) * 100).toFixed(0)}%" data-tip="${esc(`${L[d]}, ${h}h às ${(h + 1) % 24}h\nmédia ${num(v, 0)} W`)}"></i>`;
+      }).join("")}`).join("");
+      const byH = Array.from({ length: 24 }, (_, h) => W.reduce((a, r) => a + r[h], 0) / 7);
+      const pk = byH.indexOf(Math.max(...byH));
+      return `${head}
+        <div class="hm" role="img" aria-label="${esc(`Maior consumo: ${L[best[0]]} às ${best[1]}h`)}">${rows}<span></span>${Array.from({ length: 24 }, (_, h) => `<span class="hm-h">${h % 3 ? "" : h}</span>`).join("")}</div>
+        <div class="hm-f"><span class="hm-s"><span>0 W</span><b></b><span>${num(max, 0)} W</span></span>
+          <span class="muted small">Pico: ${L[best[0]]} às ${best[1]}h. Em média, a hora mais forte é ${pk}h (${num(byH[pk], 0)} W). Últimas 4 semanas.</span></div>`;
+    }
+
+    _tileEnImpressoes() {
+      this._enLoad();
+      const c = this._enConf();
+      if (!this._enPrinter(c)) return null;
+      const head = (r = "") => this._head("Energia de cada impressão", "printer-3d-nozzle-outline", r);
+      const all = this._enPrints();
+      if (!all.length) return `${head()}<p class="muted">${this._enData && this._enData.prints ? "Nenhuma impressão nos últimos dias." : "Carregando…"}</p>`;
+      const good = all.filter((x) => x.kwh !== null || x.live), out = all.length - good.length;
+      const list = good.slice(0, 8), top = Math.max(...list.map((x) => x.kwh || 0), 0.01);
+      const when = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      return `${head(`<span class="muted small">${list.length === 1 ? "a mais recente" : `as ${list.length} medidas mais recentes`}</span>`)}
+        <div class="prs">${list.map((x) => `<div class="pr">
+          <span class="pr-n"><b>${esc(x.name)}</b><span class="muted small">${when(x.a)} · ${this._dur(x.b - x.a)}${x.g ? ` · ${num(x.g, 0)} g` : ""}${x.live ? " · imprimindo" : x.bad ? " · falhou" : ""}</span></span>
+          ${x.kwh === null ? `<span class="muted small">tomada sem sinal em parte do tempo</span><span class="pr-v muted">–</span></div>` : `<span class="bar"><i style="width:${((x.kwh / top) * 100).toFixed(1)}%"></i></span>
+          <span class="pr-v"><b>${c.price ? this._money(x.kwh, c) : `${this._kwh(x.kwh)} kWh`}</b>${c.price ? `<span class="muted small">${this._kwh(x.kwh)} kWh</span>` : ""}</span></div>`}`).join("")}</div>
+        <div class="muted small">Só a energia da tomada, do início ao fim de cada impressão. O filamento não entra.${out ? ` ${out} ${out === 1 ? "impressão ficou" : "impressões ficaram"} de fora: a tomada perdeu o sinal em parte do tempo.` : ""}</div>`;
     }
 
     _ticks(max) {
@@ -2732,29 +2954,6 @@
         <div class="chart"><div class="plot">${grid}${avgLine}<div class="cols">${bars}</div></div></div>`;
     }
 
-    _tileEnPerfil() {
-      this._enLoad();
-      const m = this._enModel();
-      const c = m.c;
-      const totals = m.profile.map((h) => h.reduce((a, b) => a + b, 0));
-      if (!totals.some((x) => x > 0)) return `${this._head("Perfil por hora", "clock-outline")}<p class="muted">${m.loaded ? "Sem dados de potência." : "Carregando…"}</p>`;
-      const ticks = this._ticks(Math.max(...totals));
-      const top = ticks[ticks.length - 1];
-      const peak = totals.indexOf(Math.max(...totals));
-      const low = totals.indexOf(Math.min(...totals));
-      const cur = new Date().getHours();
-      const bars = m.profile.map((h, hr) => {
-        const segs = h.map((v, i) => (v > 0 ? `<i class="seg s${i % 4}" style="flex-basis:${(v / top) * 100}%"></i>` : "")).reverse().join("");
-        const tip = `${String(hr).padStart(2, "0")}:00 a ${String((hr + 1) % 24).padStart(2, "0")}:00 (média)\n${c.devices.map((d) => `${d.name}: ${num(h[d.i], 0)} W`).join("\n")}\nTotal: ${num(totals[hr], 0)} W`;
-        return `<div class="col ${hr === cur ? "today" : ""}" data-tip="${esc(tip)}"><div class="stack">${segs}</div>${hr % 6 === 0 ? `<span class="xl">${hr}h</span>` : ""}</div>`;
-      }).join("");
-      const grid = ticks.map((t) => `<div class="gl" style="bottom:${(t / top) * 100}%"><span>${num(t, 0)}</span></div>`).join("");
-      return `
-        ${this._head("Perfil por hora", "clock-outline", `<span class="muted small">potência média · 14 dias · W</span>`)}
-        <div class="chart"><div class="plot short">${grid}<div class="cols">${bars}</div></div></div>
-        <div class="muted small">Pico às ${peak}h (${num(totals[peak], 0)} W em média) · mais baixo às ${low}h (${num(totals[low], 0)} W)</div>`;
-    }
-
     _tileEnPartilha() {
       this._enLoad();
       const m = this._enModel();
@@ -2764,11 +2963,18 @@
         const pct = tot ? (v / tot) * 100 : 0;
         return `<div class="share" data-tip="${esc(`${d.name}\n${this._kwh(v)} kWh este mês (${num(pct, 0)}%)${c.price ? `\n${num(v * c.price, 2)} ${c.currency}` : ""}`)}">
           <div class="share-h"><span><i class="swatch s${d.i % 4}"></i>${esc(d.name)}</span><b>${num(pct, 0)}%</b></div>
-          <span class="bar"><i class="s${d.i % 4}" style="width:${pct}%"></i></span>
           <span class="muted small">${this._kwh(v)} kWh${c.price ? ` · ${this._money(v, c)}` : ""}</span>
         </div>`;
       }).join("");
-      return `${this._head("Quem gasta mais", "chart-donut", `<span class="muted small">este mês</span>`)}<div class="shares">${rows}</div>`;
+      let off = 0;
+      const arcs = tot ? c.devices.map((d) => {
+        const p = (m.month[d.i] / tot) * 100, o = off;
+        off += p;
+        return p > 0 ? `<circle class="s${d.i % 4}" r="42" pathLength="100" stroke-dasharray="${Math.max(p - (p < 100 ? 1 : 0), 0.5).toFixed(2)} 100" stroke-dashoffset="${(-o).toFixed(2)}" transform="rotate(-90)"/>` : "";
+      }).join("") : "";
+      const ring = `<div class="dn"><svg viewBox="-54 -54 108 108" role="img" aria-label="${esc(`Total do mês: ${this._kwh(tot, 1)} kWh`)}"><circle class="dn-bg" r="42"/>${arcs}<text class="dn-v" y="4">${this._kwh(tot, 1)}</text><text y="17">kWh</text></svg></div>
+        `;
+      return `${this._head("Quem gasta mais", "chart-donut", `<span class="muted small">este mês</span>`)}${ring}<div class="shares">${rows}</div>`;
     }
 
     _tileEnMensal() {
@@ -3249,6 +3455,10 @@
           this._hass.callService(id.split(".")[0], "turn_on", { entity_id: id });
           el.classList.add("flash");
           setTimeout(() => el.classList.remove("flash"), 600);
+          break;
+        case "en-dev":
+          this._enDev = el.dataset.v;
+          this._render();
           break;
         case "te-room":
           this._teRoom = el.dataset.v;
@@ -3819,7 +4029,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .stack .seg:first-child { border-radius:4px 4px 0 0; }
 .col.today .seg { opacity:.65; }
 .xl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:4px; font-size:.68em; color:var(--muted); white-space:nowrap; }
-.t-en_diario .chart, .t-en_perfil .chart, .t-en_mensal .chart { padding-bottom:18px; }
+.t-en_diario .chart, .t-en_mensal .chart { padding-bottom:18px; }
 .plot.months { height:200px; }
 .plot.months .cols { gap:14px; padding:0 6px; }
 .plot.months .col { max-width:90px; margin:0 auto; width:100%; }
@@ -3963,6 +4173,34 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .day { padding:8px 2px; }
   .day:nth-child(n+6) { display:none; }
 }
+/* ---- Energia em infográfico ---- */
+.flx { display:grid; grid-template-columns:minmax(130px, 200px) minmax(0, 1fr); align-items:stretch; padding:6px 0; }
+.fx-src { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:3px; } .fx-src b { font-family:var(--font-head); font-size:2em; font-weight:600; line-height:1.1; }
+.fx-bolt { width:92px; height:92px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); } .fx-bolt ha-icon { --mdc-icon-size:52px; }
+.fx-rows { position:relative; display:grid; grid-auto-rows:minmax(104px, 1fr); }
+.fx-rows::before { content:""; position:absolute; left:0; width:5px; top:calc(50% / var(--n)); bottom:calc(50% / var(--n)); background:var(--accent); border-radius:3px; }
+.fx-rows::after { content:""; position:absolute; right:100%; top:calc(50% - 2.5px); height:5px; width:26px; background:var(--accent); }
+.fx-row { display:grid; grid-template-columns:minmax(24px, 1fr) auto minmax(130px, 220px); align-items:center; }
+.fx-wire { height:var(--h); overflow:hidden; background:color-mix(in srgb, var(--c) 30%, transparent); min-width:0; } .fx-row:not(.on) .fx-wire { background:var(--card-border); }
+.fx-wire i { display:none; height:100%; margin-left:-40px; background:repeating-linear-gradient(90deg, var(--c) 0 22px, transparent 22px 40px); } .fx-row.on .fx-wire i { display:block; animation:fx var(--v) linear infinite; }
+@keyframes fx { to { transform:translateX(40px); } }
+@media (prefers-reduced-motion: reduce) { .fx-row.on .fx-wire i { animation:none; } }
+.fx-node { width:72px; height:72px; border-radius:50%; display:grid; place-items:center; border:4px solid var(--card-border); color:var(--muted); } .fx-node ha-icon { --mdc-icon-size:36px; } .fx-row.on .fx-node { border-color:var(--c); color:var(--text); }
+.fx-t { display:flex; flex-direction:column; padding-left:14px; line-height:1.3; min-width:0; } .fx-t b { font-family:var(--font-head); font-size:1.5em; font-weight:600; line-height:1.1; }
+.ct { display:grid; grid-template-columns:minmax(0, 2.2fr) minmax(190px, 1fr); gap:26px; align-items:center; } .ct .chart { padding-bottom:18px; }
+.ln.ct-cur { stroke:var(--accent); stroke-width:3; } .ln.ct-fore { stroke:var(--accent); stroke-dasharray:7 6; } .ln.ct-prev { stroke:var(--muted); opacity:.8; } .ct-area { fill:var(--accent); opacity:.16; }
+.yr-i.ct-cur { background:var(--accent); color:var(--accent-text); } .yr-i.ct-fore { border:2px dashed var(--accent); color:var(--accent); } .yr-i.ct-prev { border:2px solid var(--muted); color:var(--muted); }
+.hm { display:grid; grid-template-columns:32px repeat(24, minmax(0, 1fr)); gap:3px; } .hm i { height:26px; border-radius:3px; background:color-mix(in srgb, var(--accent) var(--p), var(--soft)); } .hm i.now { outline:2px solid var(--text); outline-offset:-1px; }
+.hm-d { font-size:.8em; align-self:center; color:var(--muted); } .hm-h { font-size:.7em; color:var(--muted); text-align:center; }
+.hm-f { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; } .hm-s { display:flex; align-items:center; gap:8px; font-size:.78em; } .hm-s b { width:120px; height:10px; border-radius:3px; background:linear-gradient(90deg, var(--soft), var(--accent)); }
+.dn { display:grid; place-items:center; } .dn svg { width:170px; max-width:100%; } .dn circle { fill:none; stroke-width:15; stroke:var(--c); } .dn circle.dn-bg { stroke:var(--soft); } .dn text { font-family:var(--font); fill:var(--muted); text-anchor:middle; font-size:8.5px; } .dn .dn-v { font-family:var(--font-head); font-size:19px; font-weight:600; fill:var(--text); }
+.prs { display:flex; flex-direction:column; } .pr { display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(60px, 1fr) 84px; gap:16px; align-items:center; padding:9px 0; border-bottom:1px solid var(--card-border); } .pr:last-child { border-bottom:0; }
+.pr-n, .pr-v { display:flex; flex-direction:column; min-width:0; } .pr-n b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pr-v { text-align:right; } .pr-v b { font-family:var(--font-head); font-size:1.15em; font-weight:600; }
+.robo-info { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; min-height:28px; } .robo-info > span { display:inline-flex; align-items:center; gap:5px; }
+@container (max-width: 700px) { .ct { grid-template-columns:minmax(0, 1fr); } }
+@container (max-width: 557px) { .flx { grid-template-columns:minmax(0, 92px) minmax(0, 1fr); } .fx-bolt { width:62px; height:62px; } .fx-bolt ha-icon { --mdc-icon-size:36px; } .fx-src b { font-size:1.45em; } .fx-rows::after { width:10px; } .fx-node { width:54px; height:54px; } .fx-node ha-icon { --mdc-icon-size:28px; }
+  .fx-row { grid-template-columns:minmax(16px, 1fr) auto 104px; } .fx-t { padding-left:9px; font-size:.92em; } .hm { gap:1.5px; grid-template-columns:26px repeat(24, minmax(0, 1fr)); } .hm i { border-radius:1px; } .pr { grid-template-columns:minmax(0, 1fr) 74px; gap:5px 12px; } .pr .bar { grid-column:1 / -1; grid-row:2; } }
+
 /* ================= Vault-Tec: painel de controle técnico (até os anos 80) =================
    As peças (chapas, mostradores, teclas, LEDs) são imagens de vault-tec-pecas.js, em variáveis --i-*.
    Se o arquivo não carregar, o cartão usa o formato comum (atributo sem-pecas) e tenta de novo a cada 30 s. */
@@ -4085,6 +4323,14 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .hs-clouds ha-icon { color:#e6e6d6; } .app[theme="vaulttec"] .hs.night .hs-clouds ha-icon { color:#6d7f73; }
 .app[theme="vaulttec"] .hs-roof .roof { fill:#8d3421; } .app[theme="vaulttec"] .hs-roof .chim { fill:#5f2517; } .app[theme="vaulttec"] .hs-avg { color:#fff; }
 .app[theme="vaulttec"] .hs-floor { background:#14130f; gap:3px; padding:3px 3px 0; } .app[theme="vaulttec"] .hs-floor:last-child { padding-bottom:3px; } .app[theme="vaulttec"] .hs-room { border-radius:0; box-shadow:inset 0 0 14px rgba(0,0,0,.28); } .app[theme="vaulttec"] .hs-room.off { background:#5b6459; color:#f1ead3; }
+/* Energia no painel */
+.app[theme="vaulttec"] .flx { padding:14px 12px; border:16px solid transparent; border-image:var(--i-moldura, none) 46 / 17px; background:#16221c padding-box; color:#f1ead3; --text:#f1ead3; --muted:#c9cdb8; --card-border:#4a5a50; --c0:#6fb4e8; --c1:#ff7d55; --c2:#7fe39a; --c3:#ffc964; }
+.app[theme="vaulttec"] .fx-row.on .fx-node { background:#0d1511; box-shadow:0 0 12px color-mix(in srgb, var(--c) 45%, transparent); }
+.app[theme="vaulttec"] .hm { padding:10px; border:15px solid transparent; border-image:var(--i-moldura, none) 46 / 16px; background:#120b05 padding-box; --muted:#d9c9a4; } .app[theme="vaulttec"] .hm i { border-radius:1px; background:color-mix(in srgb, #ffa62c var(--p), #2a1a0b); } .app[theme="vaulttec"] .hm i.now { outline-color:#fff; } .app[theme="vaulttec"] .hm-s b { background:linear-gradient(90deg, #2a1a0b, #ffa62c); border-radius:0; }
+.app[theme="vaulttec"] .prs { --text:#221c10; --muted:#5a4c30; --card-border:rgba(130,62,34,.4); color:var(--text); padding:4px 14px; border:15px solid transparent; border-image:var(--i-moldura, none) 46 / 16px; background:#e6d5a6 var(--i-tex-papel, none) 0 0/330px padding-box; }
+.app[theme="vaulttec"] .ct .chart { --accent:#b3301a; } .app[theme="vaulttec"] .yr-i.ct-cur { background:#b3301a; color:#fff; } .app[theme="vaulttec"] .yr-i.ct-fore { border-color:currentColor; color:inherit; } .app[theme="vaulttec"] .yr-i.ct-prev { border-color:currentColor; color:inherit; }
+.app[theme="vaulttec"] .dn circle:not(.dn-bg) { stroke-width:16; } .app[theme="vaulttec"] .dn .dn-bg { stroke:#14130f; stroke-width:20; }
+@container (max-width: 557px) { .app[theme="vaulttec"] .flx { padding:8px 2px; margin:0 -6px; } .app[theme="vaulttec"] .hm { padding:6px 4px; margin:0 -6px; } .app[theme="vaulttec"] .prs { padding:2px 6px; } }
 /* impressora, câmeras, cartões embutidos */
 .app[theme="vaulttec"] .pp-cover { background:#1c1e1a; color:#f1ead3; border:12px solid transparent; border-image:var(--i-moldura, none) 46 fill / 13px; border-radius:0; } .app[theme="vaulttec"] .ams, .app[theme="vaulttec"] .pp-foot { border-top:2px solid var(--card-border); } .app[theme="vaulttec"] .spool.active { box-shadow:inset 0 0 0 2px #ffa62c, 0 0 9px rgba(255,160,40,.5); } .app[theme="vaulttec"] .spool-hub { fill:#14130f; }
 .app[theme="vaulttec"] .cams .slot { border:14px solid transparent; border-image:var(--i-moldura, none) 46 / 15px; border-radius:0; background:#0a0a09 padding-box; }

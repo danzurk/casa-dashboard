@@ -63,7 +63,7 @@ tiles:
 | `theme` | Tema inicial: `moderno`, `pipboy` ou `vaulttec`. A escolha fica guardada no browser. |
 | `theme_entity` | Opcional: `input_select` para sincronizar o tema entre dispositivos (opções Moderno, Pip-Boy, Vault-Tec). |
 | `hide_ha_ui` | `true` esconde a barra lateral e o topo do HA neste dashboard (ecrã inteiro). Para os ver de novo, acrescentar `?ha` ao endereço. |
-| `energy` | `devices`: lista de `{name, icon, power, energy, switch}` (sensor de W, sensor de kWh que acumula, tomada); `price` (€/kWh, opcional) e `currency`. Cria a página Dados > Energia com resumo, consumo diário de 30 dias com média, perfil por hora, quem gasta mais e um cartão por aparelho. |
+| `energy` | `devices`: lista de `{name, icon, power, energy, switch}` (sensor de W, sensor de kWh que acumula, tomada); `price` (€/kWh, opcional) e `currency`. Cria a página Dados > Energia com o fluxo de energia agora, destaques, a conta do mês com previsão, mapa da semana hora a hora, quem gasta mais, consumo diário e mensal, a energia de cada impressão 3D (quando a tomada é a mesma do cartão `impressora_painel`, ou com `printer: <prefixo>` no aparelho) e um cartão por aparelho. |
 | `notifications` | `false` tira o botão Notificações da secção Sistema. |
 | `card_style` (num cartão com `card`, `theme_card` ou `robo`) | CSS aplicado dentro do cartão embutido, para tamanhos que ele não deixa configurar. |
 | `climate.floors` | Andares da casa em corte, de cima para baixo: lista de listas de `area_id`. Sem isto, os cômodos são distribuídos em dois andares. |
