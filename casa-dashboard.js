@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.21.0";
+  const VERSION = "0.21.1";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -5042,7 +5042,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .g-ico { background:#161511; color:#f1ead3 !important; } .app[theme="vaulttec"] .gauge .g-note { color:#f1ead3; } .app[theme="vaulttec"] .gauge.warn .g-note { background:#c8301c; color:#fff; } .app[theme="vaulttec"] .gauge.ok .g-note { background:#2f7d47; color:#fff; } .app[theme="vaulttec"] .gauge.cold .g-note { background:#27567d; color:#fff; } .app[theme="vaulttec"] .gauge.mid .g-note { background:#e8951f; color:#201000; }
 .rmv { display:grid; grid-template-columns:1fr 1fr; gap:12px; justify-items:center; } .rmv > div { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; text-align:center; } .rmv-t { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 14px; font-size:.88em; }
 /* chaves e botões giratórios */
-.app[theme="vaulttec"]:not([sem-pecas]) .sw { width:72px; height:36px; border-radius:0; box-shadow:none; background:var(--i-bas-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-bas-on, none); filter:drop-shadow(0 0 5px rgba(70,230,90,.5)); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
+.app[theme="vaulttec"]:not([sem-pecas]) .sw { width:80px; height:45px; border-radius:0; box-shadow:none; background:var(--i-bas-off, none) center/100% 100% no-repeat; transition:none; } .app[theme="vaulttec"]:not([sem-pecas]) .sw.on { background-image:var(--i-bas-on, none); filter:drop-shadow(0 0 5px rgba(70,230,90,.5)); } .app[theme="vaulttec"]:not([sem-pecas]) .sw i { display:none; }
 /* volume: cursor de equalizador em chapa de aço escovado */
 .app[theme="vaulttec"]:not([sem-pecas]) .md-vol input[type=range]:not(.lk input) { -webkit-appearance:none; appearance:none; height:44px; border-radius:3px; border:1px solid #14150f; box-shadow:inset 0 1px 0 rgba(255,255,255,.55), 0 1px 3px rgba(0,0,0,.5);
   background:linear-gradient(#0b0b0a, #2a2927) center/calc(100% - 16px) 6px no-repeat,
