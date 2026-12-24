@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.14.1";
+  const VERSION = "0.15.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -1562,18 +1562,19 @@
     _tileAreaDispositivos(t) {
       const ids = this._areaIds(t.area).filter((id) => /^(switch|fan|media_player|climate|input_boolean|cover|vacuum)\./.test(id));
       if (!ids.length) return null;
-      const row = (id) => {
-        const s = this._st(id);
-        const dom = id.split(".")[0];
-        const stTxt = s.state === "unavailable" ? "Indisponível" : s.state === "on" ? "Ligado" : s.state === "off" ? "Desligado" : s.state;
-        return `<div class="row">
-          <button class="row-main" data-action="more-info" data-entity="${esc(id)}">${icon(DOMAIN_ICON[dom] || "devices", "mini" + (s.state === "on" ? " on" : ""))}
-          <span class="row-name">${esc(this._name(id))}</span></button>
-          <span class="row-sub">${esc(stTxt)}</span>
-          ${["switch", "fan", "input_boolean"].includes(dom) ? this._switch(id) : ""}
-        </div>`;
-      };
-      return `${this._head("Dispositivos", "devices")}<div class="rows">${ids.map(row).join("")}</div>`;
+      // Mesmos botões dos favoritos: o que liga e desliga alterna com um toque; o resto abre os detalhes.
+      const TXT = { on: "Ligado", off: "Desligado", unavailable: "Indisponível", unknown: "Sem dados", playing: "Tocando", paused: "Em pausa", idle: "Parado", standby: "Em espera", buffering: "Carregando",
+        docked: "Na base", cleaning: "Limpando", returning: "Voltando à base", error: "Erro", open: "Aberto", closed: "Fechado", opening: "Abrindo", closing: "Fechando",
+        heat: "Aquecendo", cool: "Resfriando", auto: "Automático", heat_cool: "Automático", dry: "Desumidificando", fan_only: "Ventilando" };
+      const OFF = ["off", "unavailable", "unknown", "paused", "idle", "standby", "docked", "error", "closed"];
+      const items = ids.map((id) => {
+        const s = this._st(id), dom = id.split(".")[0], dc = s.attributes.device_class;
+        const dis = s.state === "unavailable", tog = ["switch", "fan", "input_boolean"].includes(dom), on = !OFF.includes(s.state);
+        const ico = (s.attributes.icon || "").replace(/^mdi:/, "") || (dom === "media_player" && { tv: "television", speaker: "speaker", receiver: "audio-video" }[dc]) || DOMAIN_ICON[dom] || "devices";
+        return `<button class="fav ${on ? "on" : ""} ${dis ? "dis" : ""}" ${dis && tog ? "disabled" : ""} ${tog ? `aria-pressed="${on}"` : ""} data-action="${tog ? "toggle" : "more-info"}" data-entity="${esc(id)}">
+          ${icon(ico)}<span>${esc(this._name(id))}</span><small>${esc(TXT[s.state] || s.state)}</small></button>`;
+      }).join("");
+      return `${this._head("Dispositivos", "devices")}<div class="favs">${items}</div>`;
     }
 
     _sensorInfo(id) {
@@ -4220,13 +4221,13 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 
 /* favoritos */
 .favs { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px,1fr)); gap:8px; }
-.fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:84px; justify-content:space-between; transition: transform .15s, background .2s; }
+.fav { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:var(--radius-sm); background:var(--soft); min-height:104px; align-items:center; justify-content:center; text-align:center; transition: transform .15s, background .2s; }
 .fav:hover { transform:translateY(-1px); }
 .fav.on, .fav.flash { background:var(--accent); color:var(--accent-text); }
 .act.flash { background:var(--accent); color:var(--accent-text); }
 .app[theme="pipboy"] .fav.on *, .app[theme="pipboy"] .fav.flash * { text-shadow:none; }
 .fav.dis { opacity:.4; }
-.fav span { font-size:.88em; line-height:1.2; overflow-wrap:anywhere; hyphens:auto; }
+.fav > ha-icon { --mdc-icon-size:38px; } .fav span { font-size:.88em; line-height:1.2; max-width:100%; overflow-wrap:anywhere; hyphens:auto; } .fav small { font-size:.76em; line-height:1.1; opacity:.8; margin-top:-3px; }
 
 /* interruptor */
 .sw { width:42px; height:24px; border-radius:99px; background:var(--soft); position:relative; flex:none; box-shadow: inset 0 0 0 1px var(--card-border); transition: background .2s; }
@@ -4383,7 +4384,7 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .themes { background:none; padding:0; gap:3px; } .app[theme="vaulttec"] .theme-btn { padding:3px 0; font-size:.78em; }
 .app[theme="vaulttec"] .pill { padding:1px 5px; gap:4px; } .app[theme="vaulttec"] .act { padding:4px 8px; } .app[theme="vaulttec"] .act.sm { padding:1px 5px; }
 .app[theme="vaulttec"] .more-btn { width:34px; height:32px; }
-.app[theme="vaulttec"] .fav { padding:5px 4px; min-height:86px; } .app[theme="vaulttec"] .fav span { font-size:.84em; } .app[theme="vaulttec"] .favs { grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); } .app[theme="vaulttec"] .fav.on, .app[theme="vaulttec"] .nav.active { filter:drop-shadow(0 0 7px rgba(255,160,40,.45)); }
+.app[theme="vaulttec"] .fav { padding:5px 4px; min-height:108px; } .app[theme="vaulttec"] .fav small { opacity:1; } .app[theme="vaulttec"] .fav span { font-size:.84em; } .app[theme="vaulttec"] .favs { grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); } .app[theme="vaulttec"] .fav.on, .app[theme="vaulttec"] .nav.active { filter:drop-shadow(0 0 7px rgba(255,160,40,.45)); }
 .app[theme="vaulttec"] .badge { background:#c8301c; color:#fff; box-shadow:0 0 0 2px #14130f; }
 .app[theme="vaulttec"] button:focus-visible, .app[theme="vaulttec"] .lk:has(input:focus-visible) { outline:3px solid #ffa62c; outline-offset:2px; }
 /* chapas */
