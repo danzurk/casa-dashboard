@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.25.0";
+  const VERSION = "0.26.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -4932,9 +4932,12 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
   .content { overflow:visible; }
   .app > .fx { grid-area: 1 / 1 / -1 / -1; }
   /* sem a barra do HA, a app do iPhone desenha por baixo do relógio: reserva esse espaço */
-  /* barra de cima: marca (abre o menu) + usuário */
-  .mbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; background:var(--side); border-bottom:1px solid var(--side-border); }
-  .app[kiosk] .mbar { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  /* barra de cima: marca (abre o menu) + usuário. Fica presa no topo e a página rola por baixo; fundo sólido, sem desfoque (ver v0.7.20) */
+  .app { --mb:62px; } .app[kiosk] { --mb:calc(62px + env(safe-area-inset-top, 0px)); }
+  .mbar { display:flex; align-items:center; justify-content:space-between; gap:10px; height:var(--mb); padding:0 14px; border-bottom:1px solid var(--side-border);
+    position:sticky; top:var(--casa-hh, var(--header-height, 56px)); z-index:25; box-shadow:0 3px 10px rgba(0,0,0,.35); }
+  .app:not([theme="vaulttec"]) .mbar { background:linear-gradient(var(--side), var(--side)), var(--drawer); }
+  .app[kiosk] .mbar { padding-top:env(safe-area-inset-top, 0px); }
   .mbrand { padding:0; position:relative; }
   .mbrand .badge { position:absolute; top:-4px; left:30px; }
   .muser { display:grid; place-items:center; padding:4px; }
