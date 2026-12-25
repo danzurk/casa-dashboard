@@ -9,9 +9,11 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.26.3";
+  const VERSION = "0.26.4";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
+  const VIEW_KEY = "casa-dashboard-view";
+  const VIEW_TTL = 2 * 3600 * 1000;
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
   const BASE = ((new Error().stack || "").match(/(https?:\/\/[^\s()]*\/)casa-dashboard\.js/) || [, "/hacsfiles/casa-dashboard/"])[1];
   const pieceLoads = {}; // arquivo de imagens -> promessa com o CSS das variáveis
@@ -153,7 +155,7 @@
     constructor() {
       super();
       this._root = this.attachShadow({ mode: "open" });
-      this._view = "home";
+      this._view = this._savedView();
       this._parts = {};
       this._forecast = null;
       this._armed = false;
@@ -235,6 +237,8 @@
       this._hass = h;
       if (first) {
         ensureFonts();
+        // A divisão guardada pode já não existir.
+        if (this._view.startsWith("area:") && !(h.areas || {})[this._view.slice(5)]) this._view = "home";
         this._build();
         this._subscribeForecast();
         this._subscribeSystem();
@@ -244,13 +248,36 @@
       this._schedule();
     }
 
+    /* A página aberta fica guardada no aparelho: o HA e o celular recriam o painel depois de um tempo
+       em segundo plano, e sem isto ele voltava ao Início. Passadas 2 h sem o painel à vista, abre no Início. */
+    _savedView() {
+      try {
+        const s = JSON.parse(localStorage.getItem(VIEW_KEY));
+        const ok = s && /^(home|timeline|dados:(energia|internet|temperaturas|midia)|area:.+)$/.test(s.v);
+        const age = ok ? Date.now() - s.t : -1;
+        return age >= 0 && age < VIEW_TTL ? s.v : "home";
+      } catch (e) {
+        return "home";
+      }
+    }
+
+    _saveView() {
+      if (document.hidden || !this.isConnected) return;
+      try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify({ v: this._view, t: Date.now() }));
+      } catch (e) { /* sem armazenamento */ }
+    }
+
     getCardSize() {
       return 20;
     }
 
     connectedCallback() {
       this._dbg("connect");
-      this._clock = setInterval(() => this._schedule(), 20000);
+      this._clock = setInterval(() => {
+        this._saveView();
+        this._schedule();
+      }, 20000);
       if (this._hass && !this._unsubForecast) this._subscribeForecast();
       if (this._hass) this._subscribeSystem();
       this._schedule();
@@ -4144,6 +4171,7 @@
         case "nav":
           this._drawer(false);
           this._view = el.dataset.view;
+          this._saveView();
           this._armed = false;
           this._render();
           this._el.content.scrollTop = 0;
