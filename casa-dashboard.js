@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.26.2";
+  const VERSION = "0.26.3";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   // Pasta de onde este arquivo foi carregado: as peças do Vault-Tec ficam ao lado.
@@ -197,7 +197,7 @@
         }
         if (!isBr(e)) return;
         if (e.target.dataset.vol) {
-          this._hass.callService("media_player", "volume_set", { entity_id: e.target.dataset.entity, volume_level: (parseInt(e.target.value, 10) || 0) / 100 });
+          this._hass.callService("media_player", "volume_set", { entity_id: e.target.dataset.entity.includes(",") ? e.target.dataset.entity.split(",") : e.target.dataset.entity, volume_level: (parseInt(e.target.value, 10) || 0) / 100 });
           this._endSlide();
           return;
         }
@@ -3105,8 +3105,19 @@
 
     _tileMdCapa() {
       // Só a imagem, sem título; some quando não há capa e o bloco vizinho ocupa a linha toda.
-      const { pick } = this._mdMain();
-      return pick && pick.a.entity_picture ? this._mdArt(pick, "md-xl") : null;
+      // No começo da música o Spotify pode ainda não ter mandado a capa: usa a da caixa que está tocando.
+      const { pick, same } = this._mdMain();
+      const x = pick && [pick, ...same].find((d) => d.media && d.a.entity_picture);
+      return x ? this._mdArt(x, "md-xl") : null;
+    }
+
+    _mdVolOf(x) {
+      // Aparelho com volume próprio; grupo sem volume (Alexa): média das caixas dele, e a faixa muda todas.
+      if (!x || x.vol || x.step) return x;
+      const ids = (x.a.group_members || []).filter((id) => { const s = this._st(id); return s && !dead(s) && x.has(s, 4) && s.attributes.volume_level != null; });
+      if (!ids.length) return null;
+      const level = ids.reduce((n, id) => n + this._st(id).attributes.volume_level, 0) / ids.length;
+      return { ...x, mute: null, vol: { entity_id: ids.join(","), attributes: { volume_level: level } } };
     }
 
     _tileMdAgora() {
@@ -3118,8 +3129,8 @@
       const list = sp ? sp.a.source_list || [] : [], to = sp && this._spTarget(sp);
       const where = !this._mdConf().spotify ? "" : !sp ? `<p class="muted small">Sem ligação com o Spotify agora.</p>`
         : list.length ? `<div class="md-to"><span class="muted small">Tocar em</span><div class="pills">${list.map((o) => `<button class="pill ${to === o ? "on" : ""}" ${sp.has(sp.s, 2048) ? "" : "disabled"} data-action="sp-to" data-v="${esc(o)}" aria-pressed="${to === o}">${esc(o)}</button>`).join("")}</div></div>` : `<p class="muted small">Nenhum aparelho disponível no Spotify.</p>`;
-      // O Spotify não muda o volume de alguns aparelhos (TV): usa o do próprio aparelho.
-      const volDev = pick && isSp && !pick.vol ? same.find((x) => isDest(x) && (x.vol || x.step)) || pick : pick;
+      // Sem volume no Spotify (TV, ou começo da música): usa o do próprio aparelho.
+      const volDev = pick && isSp && !pick.vol ? this._mdVolOf(same.find(isDest)) || pick : pick;
       const vol = volDev ? this._mdVolume(volDev, true, true) : "";
       const info = pick ? `<b class="md-t">${esc(pick.title || this._mdApp(pick) || pick.name)}</b>
           <span>${esc([pick.artist, pick.a.media_album_name !== pick.artist ? pick.a.media_album_name : ""].filter(Boolean).join(" · "))}</span>
