@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.28.0";
+  const VERSION = "0.29.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   const VIEW_KEY = "casa-dashboard-view";
@@ -3001,7 +3001,7 @@
       if (Date.now() - d.at < (key === "24h" ? 5 : 15) * 60000) return;
       d.at = Date.now();
       const R = this._teRanges()[key];
-      const ids = ["cpu", "memory", "temperature", "disk_temperature", "down", "up"].map((k) => c[k]).filter(Boolean);
+      const ids = ["cpu", "memory", "temperature", "disk_temperature", "down", "up", "power"].map((k) => c[k]).filter(Boolean);
       this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - R.ms).toISOString(), statistic_ids: ids, period: R.period, types: ["mean", "min", "max"] })
         .then((st) => { d.st = st || {}; this._schedule(); })
         .catch(() => { d.at = Date.now() - (key === "24h" ? 4 : 14) * 60000; });
@@ -3032,9 +3032,14 @@
       };
       const kpi = (label, [v, u], sub, id) => (id ? `<div class="kpi" data-action="more-info" data-entity="${esc(id)}" role="button"><span class="kpi-l">${label}</span><span class="kpi-v">${v}<small>${u}</small></span><span class="kpi-s muted">${sub}</span></div>` : "");
       const apps = this._srvVal("containers"), load = this._srvVal("load");
-      const nk = ["down", "up", "disk_read", "disk_write", "disk_temperature", "media_read", "media_write", "containers"].filter((k) => c[k]).length || 1;
+      const nk = ["down", "up", "disk_read", "disk_write", "disk_temperature", "media_read", "media_write", "power", "power", "containers"].filter((k) => c[k]).length || 1;
       const disk = esc(c.disk_name || "Disco"), media = esc(c.media_name || "Mídia"), dt = this._srvVal("disk_temperature");
       const rate = (k) => { const [v, u] = this._srvSize(this._srvBytes(k)); return [v, u && `${u}/s`]; };
+      // Consumo: média das últimas 24 h (ou o valor de agora, sem histórico) levada para um mês.
+      this._srvLoad("24h");
+      const w = this._srvVal("power"), pr = this._srvRows("24h", "power");
+      const mw = pr.length > 12 ? pr.reduce((a, x) => a + x.mean, 0) / pr.length : w, mk = mw === null ? null : (mw * 730.5) / 1000;
+      const en = this._enConf(), est = c.power_estimated ? "estimado" : "na tomada";
       const cs = this._st(c.cpu), hot = this._srvVal("temperature");
       return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : "bad"}">${on ? "Online" : "Sem resposta"}</span>`)}
         ${on ? "" : `<p class="muted">O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Os valores voltam sozinhos quando ele responder.</p>`}
@@ -3053,6 +3058,8 @@
           ${kpi(disk, dt === null ? ["–", ""] : [num(dt, 0), "°C"], "temperatura", c.disk_temperature)}
           ${kpi(`${media} lendo`, rate("media_read"), "mídia", c.media_read)}
           ${kpi(`${media} gravando`, rate("media_write"), "mídia", c.media_write)}
+          ${kpi("Consumo", [w === null ? "–" : num(w, 0), "W"], est, c.power)}
+          ${kpi("Por mês", mk === null ? ["–", ""] : en.price ? [num(mk * en.price, 2), esc(en.currency)] : [num(mk, 0), "kWh"], mk !== null && en.price ? `${num(mk, 0)} kWh, ${est}` : est, c.power)}
           ${kpi("Aplicativos", [apps === null ? "–" : num(apps, 0), ""], "rodando", c.containers)}
         </div>`;
     }
@@ -3573,13 +3580,14 @@
       const data = this._enData;
       const now = new Date();
       const todayK = this._dayKey(now);
-      const byDay = {};
+      const byDay = {}, first = c.devices.map(() => null);
       const add = (k, i, v) => { (byDay[k] = byDay[k] || c.devices.map(() => 0))[i] += v; };
       c.devices.forEach((d) => {
         let seen = 0; // hoje, pelo histórico: vale quando a tomada está sem sinal
         for (const r of (data && data.days[d.energy]) || []) {
           const k = this._dayKey(r.start);
           if (!Number.isFinite(r.change)) continue;
+          if (first[d.i] === null || k < first[d.i]) first[d.i] = k;
           if (k !== todayK) add(k, d.i, Math.max(r.change, 0));
           else seen = Math.max(r.change, 0);
         }
@@ -3594,8 +3602,19 @@
       }
       const sum = (a) => a.reduce((x, y) => x + y, 0);
       const full = series.slice(0, -1).filter((s) => s.vals);
-      const avg = full.length ? sum(full.map((s) => sum(s.vals))) / full.length : null;
-      const avgDev = c.devices.map((d) => (full.length ? sum(full.map((s) => s.vals[d.i])) / full.length : null));
+      const nowW = c.devices.map((d) => {
+        const s = d.power && this._st(d.power);
+        return s && !dead(s) ? parseFloat(s.state) || 0 : null;
+      });
+      // Média de cada aparelho desde que começou a ser medido: um aparelho novo não puxa a média para baixo.
+      const avgDev = c.devices.map((d) => {
+        const mine = full.filter((s) => first[d.i] !== null && s.key >= first[d.i]);
+        const q = mine.length > 1 && first[d.i] > series[0].key ? mine.slice(1) : mine; // o primeiro dia é incompleto
+        return q.length ? sum(q.map((s) => s.vals[d.i])) / q.length : null;
+      });
+      // Ainda sem um dia inteiro: o estimado entra pela potência de agora.
+      const daily = avgDev.map((v, i) => (v !== null ? v : c.devices[i].estimated && nowW[i] !== null ? nowW[i] * 0.024 : 0));
+      const avg = full.length ? sum(daily) : null;
       const monthKey = todayK.slice(0, 7);
       const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const prevKey = this._dayKey(pm).slice(0, 7);
@@ -3610,6 +3629,9 @@
       const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const projection = avg === null ? null : monthBeforeToday + avg * (dim - dom + 1);
       const today = byDay[todayK] || c.devices.map(() => 0);
+      // Contra o mês passado, só vale comparar aparelhos que já eram medidos naquele mês.
+      const fresh = c.devices.filter((d) => first[d.i] === null || first[d.i].slice(0, 7) > prevKey);
+      const projCmp = projection === null ? null : projection - sum(fresh.map((d) => month[d.i] - today[d.i] + daily[d.i] * (dim - dom + 1)));
       const yK = this._dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
       const yesterday = byDay[yK] || null;
       // Semana típica: média de W por dia da semana e hora (últimas 4 semanas).
@@ -3624,11 +3646,7 @@
       const week = cells.map((x) => x.map((y) => y.map((q) => (q[1] ? q[0] / q[1] : 0))));
       const prevDim = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
       const prevDays = Object.keys(byDay).filter((k) => k.startsWith(prevKey)).length;
-      const nowW = c.devices.map((d) => {
-        const s = d.power && this._st(d.power);
-        return s && !dead(s) ? parseFloat(s.state) || 0 : null;
-      });
-      return { c, series, byDay, avg, avgDev, month, monthTotal, monthKey, prevKey, prevDim, prevOk: prevDays >= prevDim - 2 && prevFull > 0, prevFull, projection, today, yesterday, week, nowW, dom, dim, loaded: !!data && !data.partial };
+      return { c, fresh, projCmp, series, byDay, avg, avgDev, month, monthTotal, monthKey, prevKey, prevDim, prevOk: prevDays >= prevDim - 2 && prevFull > 0, prevFull, projection, today, yesterday, week, nowW, dom, dim, loaded: !!data && !data.partial };
     }
 
     _kwh(v, d = 2) {
@@ -3705,7 +3723,7 @@
         return `<div class="fx-row s${d.i % 4} ${on ? "on" : ""}">
           <span class="fx-wire" style="--h:${on ? (4 + Math.min(w / 600, 1) * 12).toFixed(0) : 3}px;--v:${speed}s"><i></i></span>
           <span class="fx-node">${icon((d.icon || "power-plug-outline").replace(/^mdi:/, ""))}</span>
-          <span class="fx-t"><b>${w === null ? "sem sinal" : `${num(w, 0)} W`}</b><span>${esc(d.name)}</span><span class="muted small">hoje ${this._kwh(m.today[d.i])} kWh</span></span>
+          <span class="fx-t"><b>${w === null ? "sem sinal" : `${d.estimated ? "≈ " : ""}${num(w, 0)} W`}</b><span>${esc(d.name)}</span><span class="muted small">${d.estimated ? "estimado, " : ""}hoje ${this._kwh(m.today[d.i])} kWh</span></span>
         </div>`;
       }).join("");
       const pct = m.avg ? (todayT / m.avg) * 100 : null;
@@ -3730,9 +3748,9 @@
       const cost = (k) => this._money(k, c).replace(/&[^;]+;/g, "") || `${this._kwh(k)} kWh`;
       const D = (d) => d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
       if (m.prevOk && m.projection !== null) {
-        const p = (m.projection / m.prevFull - 1) * 100, flat = Math.abs(p) < 3;
+        const p = (m.projCmp / m.prevFull - 1) * 100, flat = Math.abs(p) < 3;
         out.push({ ico: flat ? "equal" : p > 0 ? "trending-up" : "trending-down", lvl: p > 10 ? "warn" : p <= 3 ? "ok" : "", big: flat ? "igual" : `${p > 0 ? "+" : "−"}${num(Math.abs(p), 0)}%`,
-          t: "previsão do mês contra o mês passado", s: `${cost(m.projection)} contra ${cost(m.prevFull)}.` });
+          t: "previsão do mês contra o mês passado", s: `${cost(m.projCmp)} contra ${cost(m.prevFull)}${m.fresh.length ? `, sem contar ${m.fresh.map((d) => d.name).join(" e ")}` : ""}.` });
       }
       const night = sum(m.week.map((r) => sum(r.slice(0, 6).map((x) => sum(x))))), all = sum(m.week.map((r) => sum(r.map((x) => sum(x)))));
       if (all > 0) {
@@ -3896,7 +3914,7 @@
         const pct = tot ? (v / tot) * 100 : 0;
         return `<div class="share" data-tip="${esc(`${d.name}\n${this._kwh(v)} kWh este mês (${num(pct, 0)}%)${c.price ? `\n${num(v * c.price, 2)} ${c.currency}` : ""}`)}">
           <div class="share-h"><span><i class="swatch s${d.i % 4}"></i>${esc(d.name)}</span><b>${num(pct, 0)}%</b></div>
-          <span class="muted small">${this._kwh(v)} kWh${c.price ? ` · ${this._money(v, c)}` : ""}</span>
+          <span class="muted small">${this._kwh(v)} kWh${c.price ? ` · ${this._money(v, c)}` : ""}${d.estimated ? " · estimado" : ""}</span>
         </div>`;
       }).join("");
       let off = 0;
@@ -3970,7 +3988,7 @@
       const vals = last.map((s) => (s.vals ? s.vals[d.i] : 0));
       const top = Math.max(...vals, 0.01);
       const bars = last.map((s, n) => `<div class="col ${n === last.length - 1 ? "today" : ""}" data-tip="${esc(`${s.date.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}\n${this._kwh(vals[n])} kWh`)}"><div class="stack"><i class="seg s${d.i % 4}" style="flex-basis:${(vals[n] / top) * 100}%"></i></div></div>`).join("");
-      const state = w === null ? `<span class="chip">sem dados</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">consumindo</span>`;
+      const state = w === null ? `<span class="chip">sem dados</span>` : d.estimated ? `<span class="chip">estimado</span>` : w < 2 ? `<span class="chip">em repouso</span>` : `<span class="chip on">consumindo</span>`;
       return `
         ${this._head(d.name, (d.icon || "power-plug-outline").replace(/^mdi:/, ""), state)}
         ${this._vt ? `<div class="vd"><div>${this._dial("watt", w || 0)}</div></div>` : ""}
@@ -3982,7 +4000,7 @@
           <div><span class="muted small">Mês</span><b>${this._kwh(m.month[d.i], 1)} kWh</b></div>
         </div>
         <div class="chart"><div class="plot tiny"><div class="cols">${bars}</div></div></div>
-        <div class="muted small">últimos 14 dias${c.price ? ` · ${this._money(m.month[d.i], c)} este mês` : ""}</div>`;
+        <div class="muted small">últimos 14 dias${c.price ? ` · ${this._money(m.month[d.i], c)} este mês` : ""}${d.estimated ? "<br>Calculado pelo uso do processador, não medido na tomada." : ""}</div>`;
     }
 
     /* ---------- painel da impressora (Bambu Lab) ---------- */
@@ -5166,11 +5184,11 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 }
 @container (min-width: 1500px) and (max-width: 1899px) { .g-te .rm-c .big { font-size:2em; } }
 @container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
+.t-en_aparelho .tile-head { flex-wrap:wrap; gap:6px; }
 /* Servidor */
 .sv.srv-d { grid-template-columns:repeat(var(--d, 4), minmax(0, 1fr)); align-items:start; } .srv-d .sv-d { min-width:0; text-align:center; } .srv-d .sv-l { flex-wrap:wrap; justify-content:center; gap:0 8px; } .srv-d .sv-l b { font-size:1.7em; }
 .srv-d .warn .sv-on { stroke:#e5484d; } .app[theme="pipboy"] .srv-d .warn .sv-on { stroke:var(--accent); } .t-srv_painel .kpis { grid-template-columns:repeat(var(--k), minmax(0, 1fr)); }
 
-@container (max-width: 999px) { .t-srv_painel .kpis { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 700px) { .t-srv_painel .kpis { grid-template-columns:repeat(var(--km), minmax(0, 1fr)); } .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .srv-d .sv-d:nth-child(odd):last-child { grid-column:1 / -1; width:calc(50% - 7px); justify-self:center; } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 1000px) {
   .g-sv .t-srv_painel { order:0; grid-column:1 / -1; } .g-sv .t-srv_destaques { order:1; grid-column:1 / -1; } .g-sv .t-srv_destaques .ins { grid-template-columns:repeat(4, minmax(0, 1fr)); } .g-sv .t-srv_rede { grid-column:1 / -1; } .g-sv .ln-plot { height:260px; }
