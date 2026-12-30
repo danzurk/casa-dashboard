@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.27.1";
+  const VERSION = "0.27.2";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   const VIEW_KEY = "casa-dashboard-view";
@@ -3029,8 +3029,8 @@
       };
       const kpi = (label, [v, u], sub, id) => (id ? `<div class="kpi" data-action="more-info" data-entity="${esc(id)}" role="button"><span class="kpi-l">${label}</span><span class="kpi-v">${v}<small>${u}</small></span><span class="kpi-s muted">${sub}</span></div>` : "");
       const apps = this._srvVal("containers"), load = this._srvVal("load");
-      const nk = ["down", "up", "disk_read", "disk_write", "disk_temperature", "containers"].filter((k) => c[k]).length || 1;
-      const disk = esc(c.disk_name || "disco"), dt = this._srvVal("disk_temperature");
+      const nk = ["down", "up", "disk_read", "disk_write", "disk_temperature", "media_read", "media_write", "containers"].filter((k) => c[k]).length || 1;
+      const disk = esc(c.disk_name || "Disco"), media = esc(c.media_name || "Mídia"), dt = this._srvVal("disk_temperature");
       const rate = (k) => { const [v, u] = this._srvSize(this._srvBytes(k)); return [v, u && `${u}/s`]; };
       const cs = this._st(c.cpu), hot = this._srvVal("temperature");
       return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : "bad"}">${on ? "Online" : "Sem resposta"}</span>`)}
@@ -3039,14 +3039,16 @@
           ${dial("cpu", "porc", "%", "Processador", load === null ? "em uso agora" : `carga ${num(load, 1)}${c.cores ? ` de ${c.cores} núcleos` : ""}`, 95)}
           ${dial("memory", "porc", "%", "Memória", used === null ? "sem dados" : `${mu} ${muU} de ${mt} ${mtU}`, 90)}
           ${dial("temperature", "graus", "°C", "Temperatura", hot === null ? "sem dados" : hot >= 80 ? "quente demais" : hot >= 65 ? "trabalhando forte" : "normal", 80)}
-          ${dial("disk", "porc", "%", "Disco", ds === "–" ? "sem dados" : `${du} ${duU} de ${ds} ${dsU}`, 90)}
+          ${dial("disk", "porc", "%", disk, ds === "–" ? "sem dados" : `${du} ${duU} de ${ds} ${dsU}`, 90)}
         </div>
         <div class="kpis" style="--k:${nk};--km:${nk % 3 ? 2 : 3}">
           ${kpi("Recebendo", this._srvNet(this._srvVal("down")), "pela rede", c.down)}
           ${kpi("Enviando", this._srvNet(this._srvVal("up")), "pela rede", c.up)}
-          ${kpi("Lendo", rate("disk_read"), `do ${disk}`, c.disk_read)}
-          ${kpi("Gravando", rate("disk_write"), `no ${disk}`, c.disk_write)}
-          ${kpi("Temperatura", dt === null ? ["–", ""] : [num(dt, 0), "°C"], `do ${disk}`, c.disk_temperature)}
+          ${kpi(`${disk} lendo`, rate("disk_read"), "sistema", c.disk_read)}
+          ${kpi(`${disk} gravando`, rate("disk_write"), "sistema", c.disk_write)}
+          ${kpi(disk, dt === null ? ["–", ""] : [num(dt, 0), "°C"], "temperatura", c.disk_temperature)}
+          ${kpi(`${media} lendo`, rate("media_read"), "mídia", c.media_read)}
+          ${kpi(`${media} gravando`, rate("media_write"), "mídia", c.media_write)}
           ${kpi("Aplicativos", [apps === null ? "–" : num(apps, 0), ""], "rodando", c.containers)}
         </div>`;
     }
@@ -3059,8 +3061,7 @@
       if (Number.isFinite(t0)) out.push({ ico: "clock-check-outline", lvl: "ok", big: this._dur(Math.max(Date.now() - t0, 0)), t: "ligado sem reiniciar", s: `Desde ${this._when(t0)}.` });
       const free = this._srvBytes("disk_free"), dp = this._srvVal("disk");
       if (free !== null) {
-        const n = Math.floor(free / 5e9);
-        out.push({ ico: "harddisk", lvl: dp >= 95 ? "bad" : dp >= 85 ? "warn" : "ok", big: this._srvSize(free).join(" "), t: `livres no ${c.disk_name || "disco"}`, s: n < 1 ? "Não cabe nem mais um filme de 5 GB." : `Espaço para uns ${num(n, 0)} filmes de 5 GB.` });
+        out.push({ ico: "harddisk", lvl: dp >= 95 ? "bad" : dp >= 85 ? "warn" : "ok", big: this._srvSize(free).join(" "), t: `livres no ${c.disk_name || "disco"}`, s: `Disco do sistema, ${num(dp, 0)}% ocupado.` });
       }
       const peak = (k) => {
         const rows = this._srvRows("24h", k);
