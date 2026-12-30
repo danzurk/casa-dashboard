@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.27.2";
+  const VERSION = "0.28.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   const VIEW_KEY = "casa-dashboard-view";
@@ -3016,7 +3016,10 @@
       const c = this._srv();
       const on = this._srvVal("cpu") !== null;
       const used = this._srvBytes("memory_used"), pct = this._srvVal("memory");
-      const [du, duU] = this._srvSize(this._srvBytes("disk_used")), [ds, dsU] = this._srvSize(this._srvBytes("disk_size"));
+      const space = (k) => {
+        const t = this._srvBytes(`${k}_size`);
+        return t === null ? "sem dados" : `${this._srvSize(this._srvBytes(`${k}_used`)).join(" ")} de ${this._srvSize(t).join(" ")}`;
+      };
       const [mu, muU] = this._srvSize(used), [mt, mtU] = this._srvSize(used !== null && pct ? used / (pct / 100) : null);
       const dial = (k, kind, unit, label, sub, warn) => {
         const v = this._srvVal(k);
@@ -3035,13 +3038,14 @@
       const cs = this._st(c.cpu), hot = this._srvVal("temperature");
       return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : "bad"}">${on ? "Online" : "Sem resposta"}</span>`)}
         ${on ? "" : `<p class="muted">O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Os valores voltam sozinhos quando ele responder.</p>`}
-        <div class="sv srv-d">
+        <div class="sv srv-d" style="--d:${c.media ? 5 : 4}">
           ${dial("cpu", "porc", "%", "Processador", load === null ? "em uso agora" : `carga ${num(load, 1)}${c.cores ? ` de ${c.cores} núcleos` : ""}`, 95)}
           ${dial("memory", "porc", "%", "Memória", used === null ? "sem dados" : `${mu} ${muU} de ${mt} ${mtU}`, 90)}
           ${dial("temperature", "graus", "°C", "Temperatura", hot === null ? "sem dados" : hot >= 80 ? "quente demais" : hot >= 65 ? "trabalhando forte" : "normal", 80)}
-          ${dial("disk", "porc", "%", disk, ds === "–" ? "sem dados" : `${du} ${duU} de ${ds} ${dsU}`, 90)}
+          ${dial("disk", "porc", "%", disk, space("disk"), 90)}
+          ${dial("media", "porc", "%", media, space("media"), 90)}
         </div>
-        <div class="kpis" style="--k:${nk};--km:${nk % 3 ? 2 : 3}">
+        <div class="kpis" style="--k:${nk > 6 ? Math.ceil(nk / 2) : nk};--km:${nk % 3 ? 2 : 3}">
           ${kpi("Recebendo", this._srvNet(this._srvVal("down")), "pela rede", c.down)}
           ${kpi("Enviando", this._srvNet(this._srvVal("up")), "pela rede", c.up)}
           ${kpi(`${disk} lendo`, rate("disk_read"), "sistema", c.disk_read)}
@@ -3059,8 +3063,14 @@
       const loaded = ((this._srvData || {})["24h"] || {}).st;
       const us = c.uptime && this._st(c.uptime), t0 = us && !dead(us) ? Date.parse(us.state) : NaN;
       if (Number.isFinite(t0)) out.push({ ico: "clock-check-outline", lvl: "ok", big: this._dur(Math.max(Date.now() - t0, 0)), t: "ligado sem reiniciar", s: `Desde ${this._when(t0)}.` });
+      const mf = this._srvBytes("media_free"), mp = this._srvVal("media");
+      if (mf !== null) {
+        const n = Math.floor(mf / 5e9);
+        out.push({ ico: "movie-open-outline", lvl: mp >= 95 ? "bad" : mp >= 85 ? "warn" : "ok", big: this._srvSize(mf).join(" "), t: `livres no ${c.media_name || "disco de mídia"}`, s: n < 1 ? "Não cabe nem mais um filme de 5 GB." : `Espaço para uns ${num(n, 0)} filmes de 5 GB.` });
+      }
+      // O disco do sistema só vira destaque se for o único ou se estiver enchendo.
       const free = this._srvBytes("disk_free"), dp = this._srvVal("disk");
-      if (free !== null) {
+      if (free !== null && (mf === null || dp >= 85)) {
         out.push({ ico: "harddisk", lvl: dp >= 95 ? "bad" : dp >= 85 ? "warn" : "ok", big: this._srvSize(free).join(" "), t: `livres no ${c.disk_name || "disco"}`, s: `Disco do sistema, ${num(dp, 0)}% ocupado.` });
       }
       const peak = (k) => {
@@ -5157,10 +5167,11 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @container (min-width: 1500px) and (max-width: 1899px) { .g-te .rm-c .big { font-size:2em; } }
 @container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
 /* Servidor */
-.sv.srv-d { grid-template-columns:repeat(4, minmax(0, 1fr)); align-items:start; } .srv-d .sv-d { min-width:0; text-align:center; } .srv-d .sv-l b { font-size:1.7em; }
+.sv.srv-d { grid-template-columns:repeat(var(--d, 4), minmax(0, 1fr)); align-items:start; } .srv-d .sv-d { min-width:0; text-align:center; } .srv-d .sv-l { flex-wrap:wrap; justify-content:center; gap:0 8px; } .srv-d .sv-l b { font-size:1.7em; }
 .srv-d .warn .sv-on { stroke:#e5484d; } .app[theme="pipboy"] .srv-d .warn .sv-on { stroke:var(--accent); } .t-srv_painel .kpis { grid-template-columns:repeat(var(--k), minmax(0, 1fr)); }
-@container (max-width: 999px) { .t-srv_painel .kpis { grid-template-columns:repeat(var(--km), minmax(0, 1fr)); } }
-@container (max-width: 700px) { .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+
+@container (max-width: 999px) { .t-srv_painel .kpis { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 700px) { .t-srv_painel .kpis { grid-template-columns:repeat(var(--km), minmax(0, 1fr)); } .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .srv-d .sv-d:nth-child(odd):last-child { grid-column:1 / -1; width:calc(50% - 7px); justify-self:center; } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 1000px) {
   .g-sv .t-srv_painel { order:0; grid-column:1 / -1; } .g-sv .t-srv_destaques { order:1; grid-column:1 / -1; } .g-sv .t-srv_destaques .ins { grid-template-columns:repeat(4, minmax(0, 1fr)); } .g-sv .t-srv_rede { grid-column:1 / -1; } .g-sv .ln-plot { height:260px; }
 }
