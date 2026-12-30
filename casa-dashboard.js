@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.26.4";
+  const VERSION = "0.27.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   const VIEW_KEY = "casa-dashboard-view";
@@ -253,7 +253,7 @@
     _savedView() {
       try {
         const s = JSON.parse(localStorage.getItem(VIEW_KEY));
-        const ok = s && /^(home|timeline|dados:(energia|internet|temperaturas|midia)|area:.+)$/.test(s.v);
+        const ok = s && /^(home|timeline|dados:(energia|internet|temperaturas|midia|servidor)|area:.+)$/.test(s.v);
         const age = ok ? Date.now() - s.t : -1;
         return age >= 0 && age < VIEW_TTL ? s.v : "home";
       } catch (e) {
@@ -703,8 +703,8 @@
     }
 
     _dial(kind, v) {
-      // Mostrador de ponteiro: temp (-10 a 50 °C), umid (0 a 100%), watt (0 a 600 W), mbita e mbitb (0 a 100 e 0 a 500 Mbit/s).
-      const [lo, hi, a0, sweep] = { temp: [-10, 50, -44, 88], umid: [0, 100, -44, 88], watt: [0, 600, -44, 88], mbita: [0, 100, -44, 88], mbitb: [0, 500, -44, 88] }[kind];
+      // Mostrador de ponteiro: temp (-10 a 50 °C), umid e porc (0 a 100%), graus (0 a 100 °C), watt (0 a 600 W), mbita e mbitb (0 a 100 e 0 a 500 Mbit/s).
+      const [lo, hi, a0, sweep] = { temp: [-10, 50, -44, 88], umid: [0, 100, -44, 88], porc: [0, 100, -44, 88], graus: [0, 100, -44, 88], watt: [0, 600, -44, 88], mbita: [0, 100, -44, 88], mbitb: [0, 500, -44, 88] }[kind];
       const f = Math.min(Math.max((v - lo) / (hi - lo), -0.03), 1.03);
       return `<span class="dial" aria-hidden="true">${this._pc(`${kind}-base`, "")}${this._pc("vu-ponteiro", "nd", `transform:rotate(${(a0 + f * sweep).toFixed(1)}deg)`)}${this._pc("vu-tampa", "")}${this._pc("vidro", "gl0")}</span>`;
     }
@@ -822,7 +822,7 @@
         this._timelineSub(false);
         this._parts.content = null;
         const v = this._view;
-        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : v === "dados:temperaturas" ? this._teTiles() : v === "dados:midia" ? this._mdTiles() : this._areaTiles(v.slice(5)), v);
+        this._renderTiles(v === "home" ? this._tilesConf() : v === "dados:energia" ? this._enTiles() : v === "dados:internet" ? this._netTiles() : v === "dados:temperaturas" ? this._teTiles() : v === "dados:servidor" ? this._srvTiles() : v === "dados:midia" ? this._mdTiles() : this._areaTiles(v.slice(5)), v);
       }
     }
 
@@ -935,11 +935,12 @@
           ${this._isAdmin() ? item("timeline", "timeline-clock-outline", "Timeline") : ""}
           <div class="nav-title">Cômodos</div>
           ${areas}
-          ${this._enConf().devices.length || this._netConf() || this._teRooms().length || this._mdDevs().length ? `<div class="nav-title">Dados</div>` : ""}
+          ${this._enConf().devices.length || this._netConf() || this._teRooms().length || this._mdDevs().length || this._srv() ? `<div class="nav-title">Dados</div>` : ""}
           ${this._enConf().devices.length ? item("dados:energia", "lightning-bolt-outline", "Energia", this._enNowMeta()) : ""}
           ${this._netConf() ? item("dados:internet", "web", "Internet", this._netNowMeta()) : ""}
           ${this._teRooms().length ? item("dados:temperaturas", "thermometer", "Temperaturas", this._teNowMeta()) : ""}
           ${this._mdDevs().length ? item("dados:midia", "play-box-multiple-outline", "Mídia", this._mdNowMeta()) : ""}
+          ${this._srv() ? item("dados:servidor", "server", "Servidor", this._srvNowMeta()) : ""}
         </nav>
         <div class="side-foot">
           ${this._renderSideFamily()}
@@ -1098,6 +1099,7 @@
       else if (this._view === "dados:internet") title = "Internet";
       else if (this._view === "dados:temperaturas") title = "Temperaturas";
       else if (this._view === "dados:midia") title = "Mídia";
+      else if (this._view === "dados:servidor") title = "Servidor";
       else {
         const a = (this._hass.areas || {})[this._view.slice(5)];
         title = esc(a ? a.name : "Cômodo");
@@ -1185,14 +1187,14 @@
         this._tileHtml = [];
         content.innerHTML = "";
         const grid = document.createElement("div");
-        grid.className = `grid${{ "dados:temperaturas": " g-w g-te", "dados:energia": " g-w g-en", "dados:internet": " g-w g-ne", "dados:midia": " g-w g-md" }[view] || ""}`;
+        grid.className = `grid${{ "dados:temperaturas": " g-w g-te", "dados:energia": " g-w g-en", "dados:internet": " g-w g-ne", "dados:midia": " g-w g-md", "dados:servidor": " g-w g-sv" }[view] || ""}`;
         const nr = Math.max(tiles.filter((t) => ["te_comodo", "en_aparelho", "en_partilha"].includes(t.type)).length, 1);
         grid.style.setProperty("--rn", Math.min(nr, 4));
         grid.style.setProperty("--rl", Math.ceil(nr / 4) + 1);
         this._tileEls = tiles.map((t) => {
           const w = document.createElement("div");
           const span = Math.min(Math.max(parseInt(t.span || 1, 10), 1), 3);
-          w.className = `tile t-${t.type} s${span}`;
+          w.className = `tile t-${t.type} s${span}${t.cls ? ` ${t.cls}` : ""}`;
           w.style.setProperty("--span", span);
           grid.appendChild(w);
           return w;
@@ -1243,7 +1245,7 @@
         case "area_luzes": return range(w.querySelector(".tile-head .gsw") ? 480 : 250, n(".ltile") * 230 + 40);
         case "area_sensores": return range(250, n(".gauge") * 230 + 40);
         case "area_dispositivos": return range(n(".fav") > 1 ? 310 : 250, n(".fav") * 180 + 40);
-        case "en_fluxo": case "net_velocidade": case "net_dias": case "net_caminho": case "te_ano": case "te_casa": return [700, 1400];
+        case "en_fluxo": case "net_velocidade": case "net_dias": case "net_caminho": case "te_ano": case "te_casa": case "srv_painel": return [700, 1400];
         default: return [320, 1000];
       }
     }
@@ -1528,6 +1530,11 @@
         te_comodo: this._tileTeComodo,
         te_temp: this._tileTeTemp,
         te_umid: this._tileTeUmid,
+        srv_painel: this._tileSrvPainel,
+        srv_destaques: this._tileSrvDestaques,
+        srv_uso: this._tileSrvUso,
+        srv_temp: this._tileSrvTemp,
+        srv_rede: this._tileSrvRede,
         md_capa: this._tileMdCapa,
         md_agora: this._tileMdAgora,
         md_listas: this._tileMdListas,
@@ -1755,8 +1762,9 @@
 
     _areaIds(area) {
       const hide = this._hideSet(area);
+      const sp = (this._srv() || {}).prefix; // o servidor tem página própria: não enche a página do cômodo
       return Object.keys(this._hass.states)
-        .filter((id) => this._areaOf(id) === area && this._visible(id) && !hide.has(id))
+        .filter((id) => !(sp && id.startsWith(sp)) && this._areaOf(id) === area && this._visible(id) && !hide.has(id))
         .sort((a, b) => this._name(a).localeCompare(this._name(b), "pt"));
     }
 
@@ -2353,12 +2361,16 @@
       const top = [100, 250, 500, 1000, 2500, 5000, 10000].find((x) => x >= Math.max(v, best) * 1.05) || Math.max(v, best);
       const tag = `<span class="${this._vt ? "tag" : "sv-l"}">${label} <b>${num(v, 0)}${this._vt ? " Mbit/s" : ""}</b></span>`;
       if (this._vt && top <= 500) return `<div class="sv-d">${this._dial(top <= 100 ? "mbita" : "mbitb", v)}${tag}</div>`;
-      const f = Math.min(v / top, 1), a = Math.PI * (1 - f);
+      return `<div class="sv-d">${this._halfDial(v, top, "Mbit/s", label)}${tag}</div>`;
+    }
+
+    _halfDial(v, top, unit, label) {
+      const f = Math.min(Math.max(v, 0) / top, 1), a = Math.PI * (1 - f);
       const P = (r, k) => `${(Math.cos(k) * r).toFixed(1)} ${(-Math.sin(k) * r).toFixed(1)}`;
       const marks = [0, 0.25, 0.5, 0.75, 1].map((k) => { const [x, y] = P(66, Math.PI * (1 - k)).split(" "); return `<text class="sv-m" x="${x}" y="${+y + 3}">${num(top * k, 0)}</text>`; }).join("");
-      return `<div class="sv-d"><svg viewBox="-106 -104 212 128" role="img" aria-label="${esc(`${label}: ${num(v, 0)} Mbit/s`)}">
+      return `<svg viewBox="-106 -104 212 128" role="img" aria-label="${esc(`${label}: ${num(v, 0)} ${unit}`)}">
         <path class="sv-bg" pathLength="100" d="M-92 0A92 92 0 0 1 92 0"/><path class="sv-on" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 200" d="M-92 0A92 92 0 0 1 92 0"/>${marks}
-        <path class="sv-n" d="M${P(7, a + Math.PI / 2)}L${P(54, a)}L${P(7, a - Math.PI / 2)}Z"/><circle class="sv-c" r="7"/><text class="sv-v" y="23">${this._vt ? "" : "Mbit/s"}</text></svg>${tag}</div>`;
+        <path class="sv-n" d="M${P(7, a + Math.PI / 2)}L${P(54, a)}L${P(7, a - Math.PI / 2)}Z"/><circle class="sv-c" r="7"/><text class="sv-v" y="23">${this._vt ? "" : unit}</text></svg>`;
     }
 
     _tileNetVelocidade() {
@@ -2864,6 +2876,23 @@
         </div>`;
     }
 
+    _rangeFmt(key, R) {
+      // Rótulos do eixo e das dicas, conforme o período.
+      const hh = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      const dd = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
+      const wd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
+      const mon = (t) => new Date(t).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+      const bs = R.ms / R.buckets;
+      const label = {
+        "24h": (a, i) => (i % 8 === 0 ? hh(a) : ""),
+        "7d": (a, i) => (i % 4 === 0 ? wd(a) : ""),
+        "30d": (a, i) => (i % 7 === 1 ? dd(a) : ""),
+        "1a": (a, i) => (i && new Date(a).getMonth() !== new Date(a - bs).getMonth() && new Date(a).getMonth() % 2 === 0 ? mon(a) : ""),
+      }[key];
+      const when = (a, b) => (key === "24h" ? `${hh(a)} a ${hh(b)}` : key === "7d" ? `${wd(a)}, ${hh(a)} a ${hh(b)}` : `${dd(a)} a ${dd(b)}`);
+      return { label, when, dd };
+    }
+
     _teChart(kind) {
       const ranges = this._teRanges();
       const key = ranges[this._teRange] ? this._teRange : "24h";
@@ -2880,18 +2909,7 @@
       if (out.length) out.push([t1, out[out.length - 1][1]]);
       const series = rooms.map((r, i) => ({ cls: `s${r.i % 4}`, gap: R.step * 3, pts: rows[i].map((x) => [x.start + R.step / 2, x.mean]) }));
       if (out.length) series.push({ cls: "out", pts: out });
-      const hh = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-      const dd = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");
-      const wd = (t) => { const x = new Date(t); return `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][x.getDay()]} ${x.getDate()}`; };
-      const mon = (t) => new Date(t).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
-      const bs = R.ms / R.buckets;
-      const label = {
-        "24h": (a, i) => (i % 8 === 0 ? hh(a) : ""),
-        "7d": (a, i) => (i % 4 === 0 ? wd(a) : ""),
-        "30d": (a, i) => (i % 7 === 1 ? dd(a) : ""),
-        "1a": (a, i) => (i && new Date(a).getMonth() !== new Date(a - bs).getMonth() && new Date(a).getMonth() % 2 === 0 ? mon(a) : ""),
-      }[key];
-      const when = (a, b) => (key === "24h" ? `${hh(a)} a ${hh(b)}` : key === "7d" ? `${wd(a)}, ${hh(a)} a ${hh(b)}` : `${dd(a)} a ${dd(b)}`);
+      const { label, when, dd } = this._rangeFmt(key, R);
       const chart = this._lineChart(series, t0, t1, {
         fit: true, buckets: R.buckets, label,
         guide: temp ? null : 65,
@@ -2924,6 +2942,179 @@
 
     _tileTeUmid() {
       return this._teRooms().some((r) => r.h) ? this._teChart("h") : null;
+    }
+
+    /* ---------- dados: servidor (integração Glances) ---------- */
+
+    _srv() {
+      const c = this._config.server;
+      return c && c.cpu ? c : null;
+    }
+
+    _srvVal(k) {
+      const id = (this._srv() || {})[k], s = id && this._st(id);
+      const v = s && !dead(s) ? parseFloat(s.state) : NaN;
+      return Number.isFinite(v) ? v : null;
+    }
+
+    _srvBytes(k) {
+      // Valor em bytes (ou bytes por segundo), seja qual for a unidade escolhida no HA.
+      const v = this._srvVal(k);
+      if (v === null) return null;
+      const u = String(this._st(this._srv()[k]).attributes.unit_of_measurement || "").replace("/s", "");
+      return v * ({ B: 1, kB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KiB: 1024, MiB: 1048576, GiB: 1073741824, TiB: 1099511627776 }[u] || 1);
+    }
+
+    _srvSize(b) {
+      if (b === null) return ["–", ""];
+      const [d, u] = b >= 1e12 ? [1e12, "TB"] : b >= 1e9 ? [1e9, "GB"] : b >= 1e6 ? [1e6, "MB"] : [1e3, "kB"];
+      const x = b / d;
+      return [num(x, x >= 10 || !x ? 0 : 1), u];
+    }
+
+    _srvNet(v) {
+      return v === null ? ["–", ""] : v >= 1 ? [num(v, v >= 10 ? 0 : 1), "Mbit/s"] : [num(v * 1000, 0), "kbit/s"];
+    }
+
+    _srvNowMeta() {
+      const v = this._srvVal("cpu");
+      return v === null ? `<span class="nav-meta bad">offline</span>` : `<span class="nav-meta">${num(v, 0)}%</span>`;
+    }
+
+    _srvTiles() {
+      const c = this._srv();
+      if (!c) return [];
+      const ch = (type, ok) => (ok ? [{ type, span: 3, cls: "srv-c" }] : []);
+      return [
+        { type: "srv_painel", span: 3 },
+        { type: "srv_destaques", span: 3 },
+        ...ch("srv_uso", true),
+        ...ch("srv_temp", c.temperature || c.disk_temperature),
+        ...ch("srv_rede", c.down || c.up),
+      ];
+    }
+
+    _srvLoad(key) {
+      if (!this._hass.callWS) return;
+      const c = this._srv(), all = (this._srvData = this._srvData || {});
+      const d = (all[key] = all[key] || { at: 0, st: null });
+      if (Date.now() - d.at < (key === "24h" ? 5 : 15) * 60000) return;
+      d.at = Date.now();
+      const R = this._teRanges()[key];
+      const ids = ["cpu", "memory", "temperature", "disk_temperature", "down", "up"].map((k) => c[k]).filter(Boolean);
+      this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - R.ms).toISOString(), statistic_ids: ids, period: R.period, types: ["mean", "min", "max"] })
+        .then((st) => { d.st = st || {}; this._schedule(); })
+        .catch(() => { d.at = Date.now() - (key === "24h" ? 4 : 14) * 60000; });
+    }
+
+    _srvRows(key, k) {
+      const d = (this._srvData || {})[key];
+      return ((d && d.st && d.st[this._srv()[k]]) || []).filter((x) => Number.isFinite(x.mean));
+    }
+
+    _tileSrvPainel() {
+      const c = this._srv();
+      const on = this._srvVal("cpu") !== null;
+      const used = this._srvBytes("memory_used"), pct = this._srvVal("memory");
+      const [du, duU] = this._srvSize(this._srvBytes("disk_used")), [ds, dsU] = this._srvSize(this._srvBytes("disk_size"));
+      const [mu, muU] = this._srvSize(used), [mt, mtU] = this._srvSize(used !== null && pct ? used / (pct / 100) : null);
+      const dial = (k, kind, unit, label, sub, warn) => {
+        const v = this._srvVal(k);
+        if (!c[k]) return "";
+        const val = v === null ? "–" : num(v, 0);
+        return `<button class="sv-d ${v !== null && v >= warn ? "warn" : ""}" data-action="more-info" data-entity="${esc(c[k])}">
+          ${this._vt ? this._dial(kind, v === null ? 0 : v) : this._halfDial(v === null ? 0 : v, 100, unit, label)}
+          <span class="${this._vt ? "tag" : "sv-l"}">${label} <b>${val}${v === null ? "" : unit === "%" ? "%" : "°"}</b></span>
+          <span class="muted small">${sub}</span></button>`;
+      };
+      const kpi = (label, [v, u], sub, id) => (id ? `<div class="kpi" data-action="more-info" data-entity="${esc(id)}" role="button"><span class="kpi-l">${label}</span><span class="kpi-v">${v}<small>${u}</small></span><span class="kpi-s muted">${sub}</span></div>` : "");
+      const apps = this._srvVal("containers"), load = this._srvVal("load");
+      const disk = esc(c.disk_name || "disco"), dt = this._srvVal("disk_temperature");
+      const rate = (k) => { const [v, u] = this._srvSize(this._srvBytes(k)); return [v, u && `${u}/s`]; };
+      const cs = this._st(c.cpu), hot = this._srvVal("temperature");
+      return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : "bad"}">${on ? "Online" : "Sem resposta"}</span>`)}
+        ${on ? "" : `<p class="muted">O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Os valores voltam sozinhos quando ele responder.</p>`}
+        <div class="sv srv-d">
+          ${dial("cpu", "porc", "%", "Processador", load === null ? "em uso agora" : `carga ${num(load, 1)}${c.cores ? ` de ${c.cores} núcleos` : ""}`, 95)}
+          ${dial("memory", "porc", "%", "Memória", used === null ? "sem dados" : `${mu} ${muU} de ${mt} ${mtU}`, 90)}
+          ${dial("temperature", "graus", "°C", "Temperatura", hot === null ? "sem dados" : hot >= 80 ? "quente demais" : hot >= 65 ? "trabalhando forte" : "normal", 80)}
+          ${dial("disk", "porc", "%", "Disco", ds === "–" ? "sem dados" : `${du} ${duU} de ${ds} ${dsU}`, 90)}
+        </div>
+        <div class="kpis">
+          ${kpi("Recebendo", this._srvNet(this._srvVal("down")), "pela rede", c.down)}
+          ${kpi("Enviando", this._srvNet(this._srvVal("up")), "pela rede", c.up)}
+          ${kpi("Lendo", rate("disk_read"), `do ${disk}`, c.disk_read)}
+          ${kpi("Gravando", rate("disk_write"), `no ${disk}`, c.disk_write)}
+          ${kpi("Temperatura", dt === null ? ["–", ""] : [num(dt, 0), "°C"], `do ${disk}`, c.disk_temperature)}
+          ${kpi("Aplicativos", [apps === null ? "–" : num(apps, 0), ""], "rodando", c.containers)}
+        </div>`;
+    }
+
+    _tileSrvDestaques() {
+      this._srvLoad("24h");
+      const c = this._srv(), out = [];
+      const loaded = ((this._srvData || {})["24h"] || {}).st;
+      const us = c.uptime && this._st(c.uptime), t0 = us && !dead(us) ? Date.parse(us.state) : NaN;
+      if (Number.isFinite(t0)) out.push({ ico: "clock-check-outline", lvl: "ok", big: this._dur(Math.max(Date.now() - t0, 0)), t: "ligado sem reiniciar", s: `Desde ${this._when(t0)}.` });
+      const free = this._srvBytes("disk_free"), dp = this._srvVal("disk");
+      if (free !== null) {
+        const n = Math.floor(free / 5e9);
+        out.push({ ico: "harddisk", lvl: dp >= 95 ? "bad" : dp >= 85 ? "warn" : "ok", big: this._srvSize(free).join(" "), t: `livres no ${c.disk_name || "disco"}`, s: n < 1 ? "Não cabe nem mais um filme de 5 GB." : `Espaço para uns ${num(n, 0)} filmes de 5 GB.` });
+      }
+      const peak = (k) => {
+        const rows = this._srvRows("24h", k);
+        if (!rows.length) return null;
+        const w = rows.reduce((a, b) => (b.max > a.max ? b : a));
+        const full = rows[0].start < Date.now() - 23 * 36e5;
+        return { v: w.max, at: w.start, avg: rows.reduce((a, x) => a + x.mean, 0) / rows.length, span: full ? "em 24 h" : `desde ${this._when(rows[0].start)}` };
+      };
+      const p = peak("cpu"), h = peak("temperature");
+      if (p) out.push({ ico: "chip", lvl: p.avg > 80 ? "warn" : "", big: `${num(p.v, 0)}%`, t: "foi o pico do processador", s: `${this._when(p.at)}. Média de ${num(p.avg, 0)}% ${p.span}.` });
+      if (h) out.push({ ico: "thermometer-high", lvl: h.v >= 80 ? "bad" : h.v >= 65 ? "warn" : "ok", big: `${num(h.v, 0)}°`, t: "foi o máximo do processador", s: `${this._when(h.at)}. ${h.v >= 80 ? "Passou" : "O aviso é a partir"} de 80°.` });
+      return `${this._head("Destaques", "creation-outline")}${out.length ? `<div class="ins">${out.map((x) => `<div class="in ${x.lvl}"><span class="in-i">${icon(x.ico)}</span><b>${esc(x.big)}</b><span class="in-t">${esc(x.t)}</span><span class="muted small">${esc(x.s)}</span></div>`).join("")}</div>` : `<p class="muted small">${loaded ? "Ainda sem medições." : "Carregando o histórico…"}</p>`}`;
+    }
+
+    _srvChart(title, ico, defs, opts = {}) {
+      const c = this._srv(), all = this._teRanges();
+      const ranges = { "24h": all["24h"], "7d": all["7d"], "30d": all["30d"] };
+      const key = ranges[this._srvRange] ? this._srvRange : "24h", R = ranges[key];
+      this._srvLoad(key);
+      const d = (this._srvData || {})[key] || {};
+      const t1 = Math.ceil(Date.now() / 3e5) * 3e5, t0 = t1 - R.ms;
+      const list = defs.filter((x) => c[x.k]).map((x) => ({ ...x, rows: this._srvRows(key, x.k).filter((q) => q.start >= t0) }));
+      // Rede: em kbit/s enquanto o tráfego for pequeno.
+      const small = opts.net && !list.some((x) => x.rows.some((q) => q.mean >= 1));
+      const mul = small ? 1000 : 1, unit = opts.net ? (small ? " kbit/s" : " Mbit/s") : opts.unit, dec = opts.net && !small ? 1 : 0;
+      const { label, when, dd } = this._rangeFmt(key, R);
+      const chart = this._lineChart(list.map((x, i) => ({ cls: `s${i}`, gap: R.step * 3, pts: x.rows.map((q) => [q.start + R.step / 2, q.mean * mul]) })), t0, t1, {
+        fit: opts.fit, min: opts.min, buckets: R.buckets, label,
+        empty: d.st ? "Ainda sem medições neste período." : "Carregando…",
+        tip: (a, b) => {
+          const lines = list.map((x) => {
+            const v = x.rows.filter((q) => q.start >= a && q.start < b);
+            return v.length ? `${x.name}: ${num((v.reduce((s, q) => s + q.mean, 0) / v.length) * mul, dec)}${unit} (máx. ${num(Math.max(...v.map((q) => q.max)) * mul, dec)})` : "";
+          }).filter(Boolean);
+          return `${when(a, b)}\n${lines.length ? lines.join("\n") : "sem medições"}`;
+        },
+      });
+      const pills = Object.entries(ranges).map(([k, x]) => `<button class="pill ${k === key ? "on" : ""}" data-action="srv-range" data-v="${k}">${x.label}</button>`).join("");
+      const first = Math.min(...list.map((x) => (x.rows.length ? x.rows[0].start : Infinity)));
+      const late = Number.isFinite(first) && first > t0 + R.step * 3 ? `Medições desde ${key === "24h" ? this._when(first) : dd(first)}.` : "";
+      return `${this._head(title, ico, `<div class="pills">${pills}</div>`)}
+        <div class="te-s"><div class="en-legend">${list.map((x, i) => `<span><i class="swatch s${i}"></i>${x.name}</span>`).join("")}${opts.net ? `<span>${unit.trim()}</span>` : ""}</div>${chart}</div>
+        ${late ? `<div class="muted small">${esc(late)}</div>` : ""}`;
+    }
+
+    _tileSrvUso() {
+      return this._srvChart("Processador e memória", "chart-line", [{ k: "cpu", name: "Processador" }, { k: "memory", name: "Memória" }], { unit: "%", min: 10 });
+    }
+
+    _tileSrvTemp() {
+      return this._srvChart("Temperatura", "thermometer-lines", [{ k: "temperature", name: "Processador" }, { k: "disk_temperature", name: this._srv().disk_name || "Disco" }], { unit: "°", fit: true });
+    }
+
+    _tileSrvRede() {
+      return this._srvChart("Tráfego de rede", "swap-vertical", [{ k: "down", name: "Recebendo" }, { k: "up", name: "Enviando" }], { net: true, min: 1 });
     }
 
     /* ---------- dados: mídia ---------- */
@@ -4217,6 +4408,10 @@
           this._teRange = el.dataset.v;
           this._render();
           break;
+        case "srv-range":
+          this._srvRange = el.dataset.v;
+          this._render();
+          break;
         case "tl-range":
           this._tl().hours = parseInt(el.dataset.v, 10);
           this._tl().limit = 300;
@@ -4959,6 +5154,18 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 }
 @container (min-width: 1500px) and (max-width: 1899px) { .g-te .rm-c .big { font-size:2em; } }
 @container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
+/* Servidor */
+.sv.srv-d { grid-template-columns:repeat(4, minmax(0, 1fr)); align-items:start; } .srv-d .sv-d { min-width:0; text-align:center; } .srv-d .sv-l b { font-size:1.7em; }
+.srv-d .warn .sv-on { stroke:#e5484d; } .app[theme="pipboy"] .srv-d .warn .sv-on { stroke:var(--accent); } .t-srv_painel .kpis { grid-template-columns:repeat(6, minmax(0, 1fr)); }
+@container (max-width: 999px) { .t-srv_painel .kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 700px) { .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 1000px) {
+  .g-sv .t-srv_painel { order:0; grid-column:1 / -1; } .g-sv .t-srv_destaques { order:1; grid-column:1 / -1; } .g-sv .t-srv_destaques .ins { grid-template-columns:repeat(4, minmax(0, 1fr)); } .g-sv .t-srv_rede { grid-column:1 / -1; } .g-sv .ln-plot { height:260px; }
+}
+@container (min-width: 1500px) {
+  .g-sv .t-srv_painel { grid-column:span 36; } .g-sv .t-srv_destaques { grid-column:span 24; } .g-sv .t-srv_destaques .ins { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .g-sv .srv-c { grid-column:span 20; } .g-sv .srv-d { flex:1; align-items:center; }
+}
 /* cartões largos encolhem quando não há colunas que cheguem */
 @container (max-width: 845px) { .tile.s3 { grid-column: span 2; } }
 @container (max-width: 557px) { .tile.s2, .tile.s3 { grid-column: span 1; } }
@@ -5177,13 +5384,13 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 .app[theme="vaulttec"] .yr { padding:14px 20px; } .app[theme="vaulttec"] .yr-gt { stroke:#e6d5a6; } .app[theme="vaulttec"] .yr-g { stroke:rgba(130,62,34,.5); } .app[theme="vaulttec"] .yr-b path { stroke-width:2.6; } .app[theme="vaulttec"] .yr-bar i { border-radius:0; }
 .app[theme="vaulttec"] .tl-list { padding:6px 12px; } .app[theme="vaulttec"] .tl-dot { background:#e6d5a6; box-shadow:inset 0 0 0 2px #221c10; color:#221c10; } .app[theme="vaulttec"] .tl-row::before { background:rgba(130,62,34,.4); } .app[theme="vaulttec"] .tl-day { color:#8a2414; }
 /* telas de fósforo verde */
-.app[theme="vaulttec"] .t-te_temp .te-s, .app[theme="vaulttec"] .t-te_umid .te-s, .app[theme="vaulttec"] .t-net_latencia .chart, .app[theme="vaulttec"] .spark { --text:#c4ffcf; --muted:#7dff98; --soft:rgba(93,255,128,.12); --card-border:rgba(93,255,128,.3); --c0:#d8ffdf; --c1:#5dff80; --c2:#a8f05a; --c3:#35c95c; color:var(--text);
+.app[theme="vaulttec"] .t-te_temp .te-s, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .te-s, .app[theme="vaulttec"] .t-net_latencia .chart, .app[theme="vaulttec"] .spark { --text:#c4ffcf; --muted:#7dff98; --soft:rgba(93,255,128,.12); --card-border:rgba(93,255,128,.3); --c0:#d8ffdf; --c1:#5dff80; --c2:#a8f05a; --c3:#35c95c; color:var(--text);
   border:20px solid transparent; border-image:var(--i-crt, none) 62 fill / 26px; background:#0c2413 padding-box; padding:14px 12px 8px; box-shadow:none; }
-.app[theme="vaulttec"] .t-net_latencia .chart { padding:14px 12px 26px 6px; } .app[theme="vaulttec"] .t-te_temp .chart, .app[theme="vaulttec"] .t-te_umid .chart { border:0; background:none; padding:4px 0 20px; color:inherit; --text:inherit; --muted:#7dff98; --soft:rgba(93,255,128,.12); --card-border:rgba(93,255,128,.3); }
-.app[theme="vaulttec"] .t-te_temp .en-legend, .app[theme="vaulttec"] .t-te_umid .en-legend { background:none; box-shadow:none; color:#7dff98; padding:0; align-self:auto; }
-.app[theme="vaulttec"] .t-te_temp .gl, .app[theme="vaulttec"] .t-te_umid .gl, .app[theme="vaulttec"] .t-net_latencia .gl { border-color:rgba(93,255,128,.22); } .app[theme="vaulttec"] .t-net_latencia .avg span { background:#0c2413; color:#c4ffcf; } .app[theme="vaulttec"] .t-te_umid .guide { border-color:#7dff98; }
-.app[theme="vaulttec"] .t-te_temp .ln, .app[theme="vaulttec"] .t-te_umid .ln, .app[theme="vaulttec"] .t-net_latencia .ln, .app[theme="vaulttec"] .spark-line { stroke-width:2.2; } .app[theme="vaulttec"] .t-te_temp .ln.s1, .app[theme="vaulttec"] .t-te_umid .ln.s1 { stroke-dasharray:9 5; } .app[theme="vaulttec"] .t-te_temp .ln.s2, .app[theme="vaulttec"] .t-te_umid .ln.s2 { stroke-dasharray:15 4 2 4; } .app[theme="vaulttec"] .te-s .ln.out { stroke-dasharray:2 6; }
-.app[theme="vaulttec"] .t-te_temp .swatch, .app[theme="vaulttec"] .t-te_umid .swatch { width:24px; height:3px; } .app[theme="vaulttec"] .t-te_temp .swatch.s1, .app[theme="vaulttec"] .t-te_umid .swatch.s1 { background:repeating-linear-gradient(90deg, var(--c1) 0 6px, transparent 6px 9px); } .app[theme="vaulttec"] .t-te_temp .swatch.s2, .app[theme="vaulttec"] .t-te_umid .swatch.s2 { background:linear-gradient(90deg, var(--c2) 0 13px, transparent 13px 16px, var(--c2) 16px 18px, transparent 18px); } .app[theme="vaulttec"] .te-s .swatch.out { height:0; border-top:2px dotted #7dff98; background:none; }
+.app[theme="vaulttec"] .t-net_latencia .chart { padding:14px 12px 26px 6px; } .app[theme="vaulttec"] .t-te_temp .chart, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .chart { border:0; background:none; padding:4px 0 20px; color:inherit; --text:inherit; --muted:#7dff98; --soft:rgba(93,255,128,.12); --card-border:rgba(93,255,128,.3); }
+.app[theme="vaulttec"] .t-te_temp .en-legend, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .en-legend { background:none; box-shadow:none; color:#7dff98; padding:0; align-self:auto; }
+.app[theme="vaulttec"] .t-te_temp .gl, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .gl, .app[theme="vaulttec"] .t-net_latencia .gl { border-color:rgba(93,255,128,.22); } .app[theme="vaulttec"] .t-net_latencia .avg span { background:#0c2413; color:#c4ffcf; } .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .guide { border-color:#7dff98; }
+.app[theme="vaulttec"] .t-te_temp .ln, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .ln, .app[theme="vaulttec"] .t-net_latencia .ln, .app[theme="vaulttec"] .spark-line { stroke-width:2.2; } .app[theme="vaulttec"] .t-te_temp .ln.s1, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .ln.s1 { stroke-dasharray:9 5; } .app[theme="vaulttec"] .t-te_temp .ln.s2, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .ln.s2 { stroke-dasharray:15 4 2 4; } .app[theme="vaulttec"] .te-s .ln.out { stroke-dasharray:2 6; }
+.app[theme="vaulttec"] .t-te_temp .swatch, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .swatch { width:24px; height:3px; } .app[theme="vaulttec"] .t-te_temp .swatch.s1, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .swatch.s1 { background:repeating-linear-gradient(90deg, var(--c1) 0 6px, transparent 6px 9px); } .app[theme="vaulttec"] .t-te_temp .swatch.s2, .app[theme="vaulttec"] :is(.t-te_umid, .srv-c) .swatch.s2 { background:linear-gradient(90deg, var(--c2) 0 13px, transparent 13px 16px, var(--c2) 16px 18px, transparent 18px); } .app[theme="vaulttec"] .te-s .swatch.out { height:0; border-top:2px dotted #7dff98; background:none; }
 .app[theme="vaulttec"] .spark { height:96px; padding:6px; border-width:12px; border-image-width:16px; } .app[theme="vaulttec"] .spark-line { stroke:#8dffa6; } .app[theme="vaulttec"] .spark-fill { fill:#5dff80; }
 .app[theme="vaulttec"] .tip { background:#e6d5a6; color:#221c10; border:1px solid #221c10; border-radius:0; }
 /* casa em corte: painel sinótico esmaltado */
