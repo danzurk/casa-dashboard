@@ -9,7 +9,7 @@
  *   tiles: [...]
  */
 (() => {
-  const VERSION = "0.29.0";
+  const VERSION = "0.30.0";
   const THEMES = { moderno: "Moderno", pipboy: "Pip-Boy", vaulttec: "Vault-Tec" };
   const THEME_KEY = "casa-dashboard-theme";
   const VIEW_KEY = "casa-dashboard-view";
@@ -3012,6 +3012,20 @@
       return ((d && d.st && d.st[this._srv()[k]]) || []).filter((x) => Number.isFinite(x.mean));
     }
 
+    // Servidor desligado: botão de Wake on LAN. O estado do botão é a hora do último toque,
+    // por isso "Ligando" aparece igual em todos os aparelhos da casa.
+    _srvWake() {
+      const id = this._srv().wake, s = id && this._st(id);
+      if (!s || s.state === "unavailable") return null;
+      const t = Date.parse(s.state), ago = Date.now() - t;
+      const step = !(ago < 36e5) ? "idle" : ago < 4 * 60000 ? "wait" : "fail";
+      if (step === "wait") {
+        clearTimeout(this._srvWakeT);
+        this._srvWakeT = setTimeout(() => this._schedule(), 4 * 60000 - ago + 500);
+      }
+      return { id, step, at: s.state };
+    }
+
     _tileSrvPainel() {
       const c = this._srv();
       const on = this._srvVal("cpu") !== null;
@@ -3040,11 +3054,13 @@
       const w = this._srvVal("power"), pr = this._srvRows("24h", "power");
       const mw = pr.length > 12 ? pr.reduce((a, x) => a + x.mean, 0) / pr.length : w, mk = mw === null ? null : (mw * 730.5) / 1000;
       const en = this._enConf(), est = c.power_estimated ? "estimado" : "na tomada";
+      const wk = on ? null : this._srvWake(), waking = wk && wk.step === "wait";
       const cs = this._st(c.cpu), hot = this._srvVal("temperature");
-      return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : "bad"}">${on ? "Online" : "Sem resposta"}</span>`)}
-        ${on ? "" : `<p class="muted">O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Os valores voltam sozinhos quando ele responder.</p>`}
+      return `${this._head(c.name || "Servidor", c.icon ? c.icon.replace("mdi:", "") : "server", `<span class="chip ${on ? "on" : waking ? "" : "bad"}">${on ? "Online" : waking ? "Ligando…" : "Sem resposta"}</span>`)}
+        ${wk ? `<div class="srv-wake"><button class="pill on" data-action="call" data-service="button.press" data-entity="${esc(wk.id)}">${icon("power")} ${wk.step === "idle" ? "Ligar" : "Tentar de novo"}</button>
+          <p class="muted">${waking ? "Sinal enviado. O servidor leva uns dois minutos para ligar e responder." : wk.step === "fail" ? `Sinal enviado ${this._ago(wk.at)}, mas o servidor ainda não respondeu. Veja se ele está na tomada e com o cabo de rede ligado.` : `O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Se ele estiver desligado, toque em Ligar.`}</p></div>` : on ? "" : `<p class="muted">O servidor ou o Glances não responde${cs ? ` ${this._ago(cs.last_changed)}` : ""}. Os valores voltam sozinhos quando ele responder.</p>`}
         <div class="sv srv-d" style="--d:${c.media ? 5 : 4}">
-          ${dial("cpu", "porc", "%", "Processador", load === null ? "em uso agora" : `carga ${num(load, 1)}${c.cores ? ` de ${c.cores} núcleos` : ""}`, 95)}
+          ${dial("cpu", "porc", "%", "Processador", !on ? "sem dados" : load === null ? "em uso agora" : `carga ${num(load, 1)}${c.cores ? ` de ${c.cores} núcleos` : ""}`, 95)}
           ${dial("memory", "porc", "%", "Memória", used === null ? "sem dados" : `${mu} ${muU} de ${mt} ${mtU}`, 90)}
           ${dial("temperature", "graus", "°C", "Temperatura", hot === null ? "sem dados" : hot >= 80 ? "quente demais" : hot >= 65 ? "trabalhando forte" : "normal", 80)}
           ${dial("disk", "porc", "%", disk, space("disk"), 90)}
@@ -5186,10 +5202,11 @@ h3 { margin:0; font-family:var(--font-head); font-size:.95em; font-weight:600; d
 @container (min-width: 1900px) { .g-en .flx { zoom:1.3; } }
 .t-en_aparelho .tile-head { flex-wrap:wrap; gap:6px; }
 /* Servidor */
+.srv-wake { display:flex; align-items:center; gap:14px; margin:4px 0 12px; } .srv-wake p { margin:0; flex:1; min-width:0; } .srv-wake .pill { min-height:44px; padding:8px 18px; gap:8px; font-size:1em; white-space:nowrap; flex:none; }
 .sv.srv-d { grid-template-columns:repeat(var(--d, 4), minmax(0, 1fr)); align-items:start; } .srv-d .sv-d { min-width:0; text-align:center; } .srv-d .sv-l { flex-wrap:wrap; justify-content:center; gap:0 8px; } .srv-d .sv-l b { font-size:1.7em; }
 .srv-d .warn .sv-on { stroke:#e5484d; } .app[theme="pipboy"] .srv-d .warn .sv-on { stroke:var(--accent); } .t-srv_painel .kpis { grid-template-columns:repeat(var(--k), minmax(0, 1fr)); }
 
-@container (max-width: 700px) { .t-srv_painel .kpis { grid-template-columns:repeat(var(--km), minmax(0, 1fr)); } .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .srv-d .sv-d:nth-child(odd):last-child { grid-column:1 / -1; width:calc(50% - 7px); justify-self:center; } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 700px) { .srv-wake { flex-direction:column; align-items:stretch; gap:8px; } .srv-wake .pill { justify-content:center; } .t-srv_painel .kpis { grid-template-columns:repeat(var(--km), minmax(0, 1fr)); } .sv.srv-d { grid-template-columns:repeat(2, minmax(0, 1fr)); } .srv-d .sv-d:nth-child(odd):last-child { grid-column:1 / -1; width:calc(50% - 7px); justify-self:center; } .t-srv_painel .kpi { padding:10px 8px; } .t-srv_painel .kpi-v { font-size:1.35em; } .app[theme="pipboy"] .t-srv_painel .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 1000px) {
   .g-sv .t-srv_painel { order:0; grid-column:1 / -1; } .g-sv .t-srv_destaques { order:1; grid-column:1 / -1; } .g-sv .t-srv_destaques .ins { grid-template-columns:repeat(4, minmax(0, 1fr)); } .g-sv .t-srv_rede { grid-column:1 / -1; } .g-sv .ln-plot { height:260px; }
 }
